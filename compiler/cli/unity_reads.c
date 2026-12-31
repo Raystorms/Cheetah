@@ -252,6 +252,7 @@ static void find_files(const char *dir, const char *const *extensions, const int
 typedef enum note_kind {
     NOTE_FILE = 'f',  // A file's stamp, 0 for none
     NOTE_THERE = 't', // Whether a file or a folder is there
+    NOTE_FOLDER = 'd', // Whether the path is a directory
     NOTE_FACTS = 'c', // What a file says, its source lines aside
     NOTE_NAMES = 'n', // Which files a folder has
     NOTE_WALK = 'w',  // ...and each one's stamp
@@ -443,6 +444,7 @@ static bool note_same(const note_kind kind, char *of, const uint64_t value)
 {
     if (kind == NOTE_FILE) return stamp_of(of) == value;
     if (kind == NOTE_THERE) return sys_exists(of) == (value != 0);
+    if (kind == NOTE_FOLDER) return sys_is_dir(of) == (value != 0);
     if (kind == NOTE_FACTS) {
         size_t size = 0;
         char *body = sys_read_file(of, &size);
@@ -570,7 +572,7 @@ bool disk_exists(const char *path)
 bool disk_is_dir(const char *path)
 {
     const bool folder = sys_is_dir(path);
-    if (notes.on) note_add(NOTE_THERE, path, folder);
+    if (notes.on) note_add(NOTE_FOLDER, path, folder);
     return folder;
 }
 

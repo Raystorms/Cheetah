@@ -638,6 +638,15 @@ PURR_TEST(unity_excludes_only_independent_roots)
     sys_remove_tree(root);
     copy_tree(PURR_UNITY_FIXTURE "/..", root);
     char said[2048];
+    const char *untitled = PURR_UNITY_SCRATCH "_roots/" UNITY_UNSAVED_FOLDER UNITY_UNTITLED_SCENE;
+    PURR_REQUIRE(sys_mkdirs(PURR_UNITY_SCRATCH "_roots/" UNITY_UNSAVED_FOLDER));
+    write_text(untitled, "%YAML 1.1\n");
+    write_text(PURR_UNITY_SCRATCH "_roots/Assets/Gone.prefab.meta", "guid: 7e57000000000000000000000000beef\n");
+    write_text(settings, "[\"Untitled.unity\", \"Assets/Gone.prefab\"]");
+    PURR_CHECK(!read_saying(assets, said, sizeof said));
+    PURR_CHECK(strstr(said, "entry 1") && strstr(said, "entry 2"));
+    PURR_REQUIRE(sys_remove(untitled));
+    PURR_REQUIRE(sys_remove(PURR_UNITY_SCRATCH "_roots/Assets/Gone.prefab.meta"));
     write_text(settings, "{");
     PURR_CHECK(!read_saying(assets, said, sizeof said) && strstr(said, "expected a JSON array"));
     write_text(settings, "[null, \"Assets/Fixture/*.prefab\", \"Assets/Fixture/Level.unity\"]");

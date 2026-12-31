@@ -6238,7 +6238,7 @@ static void read_excluded_roots(project *p, const build_scenes *builds)
         for (int i = 0; i < list->count; i++) {
             const char *name = json_str(list->items[i]);
             asset *a = NULL;
-            if (name && (ends_with(name, ".prefab") || ends_with(name, ".unity"))) {
+            if (name && strncmp(name, "Assets/", 7) == 0 && (ends_with(name, ".prefab") || ends_with(name, ".unity"))) {
                 for (int j = 0; j < group->count; j++) {
                     if (strcmp(group->items[j].local, name) == 0) {
                         a = &group->items[j];
@@ -6246,7 +6246,7 @@ static void read_excluded_roots(project *p, const build_scenes *builds)
                     }
                 }
             }
-            if (!a) {
+            if (!a || !disk_exists(a->path) || disk_is_dir(a->path)) {
                 say_error_at(EXCLUDED_ROOTS, 0, 0, "entry %d must name an existing scene or prefab under Assets/ (%s)",
                              i + 1, name ? name : "expected a path");
                 p->failed = true;
@@ -6790,6 +6790,8 @@ static bool bake_assets(const project *of, const unity_package *packages, const 
     load_metas(&p, META_BAKE);
     add_untitled(&p);
     const asset_group *bake = &p.groups[META_BAKE];
+    build_scenes builds = read_build_scenes(&p);
+    read_excluded_roots(&p, &builds);
     ahead_begin(&p);
     read_rows(&p); // Before the prefabs and scenes, whose fields may name them
     int capacity = 0;
@@ -6799,8 +6801,6 @@ static bool bake_assets(const project *of, const unity_package *packages, const 
     out->items[out->count++] = (unity_source){dup(UNITY_SOURCE_PATH), NULL, NULL}; // Its text once the assets are known
     unity_scene *scenes = NULL;
     int scene_count = 0, scene_capacity = 0;
-    build_scenes builds = read_build_scenes(&p);
-    read_excluded_roots(&p, &builds);
     const char *first_guid = builds.count ? builds.guids[0] : "";
     const bool loads = csharp_loads_scenes(&p);
     const char *first = NULL;

@@ -129,6 +129,7 @@ static void ahead_begin(project *p)
     int files = 0;
     for (int i = 0; i < bake->count; i++) {
         const asset *a = &bake->items[i];
+        if (a->excluded_root) continue;
         if (!ends_with(a->path, ".prefab") && !ends_with(a->path, ".unity")) continue;
         char *copy = unsaved_path_of(p, a);
         if (copy && !disk_exists(copy)) {

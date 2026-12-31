@@ -641,7 +641,7 @@ PURR_TEST(unity_excludes_only_independent_roots)
     const char *untitled = PURR_UNITY_SCRATCH "_roots/" UNITY_UNSAVED_FOLDER UNITY_UNTITLED_SCENE;
     PURR_REQUIRE(sys_mkdirs(PURR_UNITY_SCRATCH "_roots/" UNITY_UNSAVED_FOLDER));
     write_text(untitled, "%YAML 1.1\n");
-    write_text(PURR_UNITY_SCRATCH "_roots/Assets/Gone.prefab.meta", "guid: 7e57000000000000000000000000beef\n");
+    write_text(PURR_UNITY_SCRATCH "_roots/Assets/Gone.prefab.meta", "fileFormatVersion: 2\nguid: 7e57000000000000000000000000beef\n");
     write_text(settings, "[\"Untitled.unity\", \"Assets/Gone.prefab\"]");
     PURR_CHECK(!read_saying(assets, said, sizeof said));
     PURR_CHECK(strstr(said, "entry 1") && strstr(said, "entry 2"));
@@ -667,6 +667,13 @@ PURR_TEST(unity_excludes_only_independent_roots)
                        "  - enabled: 1\n    path: Assets/Fixture/Level.unity\n    guid: 7c0ecc96d1770dd498548e0f4150889b\n");
     PURR_CHECK(!read_saying(assets, said, sizeof said) && strstr(said, "scene list"));
     write_text(builds, "%YAML 1.1\n--- !u!1045 &1\nEditorBuildSettings:\n  m_Scenes: unknown\n");
+    PURR_CHECK(!read_saying(assets, said, sizeof said) && strstr(said, "scene list"));
+    write_text(builds, "%YAML 1.1\n--- !u!1045 &1\nEditorBuildSettings:\n  m_Scenes: [\n");
+    PURR_CHECK(!read_saying(assets, said, sizeof said) && strstr(said, "scene list"));
+    write_text(builds, "%YAML 1.1\n--- !u!1045 &1\nEditorBuildSettings:\n  m_Scenes:\n"
+                       "  - enabled: 0\n    path: Assets/Fixture/Off.unity\n    guid: 00000000000000000000000000000001\n"
+                       "<<<<<<< HEAD\n=======\n  - enabled: 1\n    path: Assets/Fixture/Level.unity\n"
+                       "    guid: 7c0ecc96d1770dd498548e0f4150889b\n>>>>>>> incoming\n");
     PURR_CHECK(!read_saying(assets, said, sizeof said) && strstr(said, "scene list"));
     write_text(builds, "%YAML 1.1\n--- !u!1045 &1\nEditorBuildSettings:\n  m_Scenes: []\n");
     PURR_CHECK(read_saying(assets, said, sizeof said));

@@ -6181,6 +6181,26 @@ typedef struct build_scenes {
     bool uncertain; // A settings file exists but its enabled scenes could not be determined
 } build_scenes;
 
+// The YAML reader tolerates partial input. Before allowing scene exclusions, cross-check Unity's
+// list header and item count against the file so a truncated or conflicted list cannot appear empty.
+static bool complete_scene_list(const char *body, const yaml_node *scenes)
+{
+    if (strstr(body, "<<<<<<<") || strstr(body, "=======") || strstr(body, ">>>>>>>")) return false;
+    const char *header = strstr(body, "\n  m_Scenes:");
+    if (!header || strstr(header + 1, "\n  m_Scenes:")) return false;
+    const char *value = header + strlen("\n  m_Scenes:");
+    value += strspn(value, " \t");
+    if (!scenes->count) {
+        if (strncmp(value, "[]", 2) != 0) return false;
+        value += 2;
+    }
+    value += strspn(value, " \t\r");
+    if (*value && *value != '\n') return false;
+    int items = 0;
+    for (const char *at = value; (at = strstr(at, "- enabled:")); at += strlen("- enabled:")) items++;
+    return items == scenes->count;
+}
+
 // The scenes Build Settings has on, as ProjectSettings/EditorBuildSettings.asset says, in order: the first is the one a
 // player starts with, and each one's place is its buildIndex.
 static build_scenes read_build_scenes(project *p)
@@ -6199,20 +6219,19 @@ static build_scenes read_build_scenes(project *p)
         free(body);
         return b;
     }
-    free(body);
     for (int d = 0; d < f.count && !b.count; d++) {
         const yaml_node *scenes = yaml_get(f.documents[d].body, "m_Scenes");
         if (!scenes || scenes->kind != YAML_SEQ) continue;
-        b.uncertain = f.count != 1;
+        b.uncertain = f.count != 1 || f.documents[d].class_id != 1045 || !complete_scene_list(body, scenes);
         for (int i = 0; i < scenes->count; i++) {
             const char *enabled = yaml_text(scenes->items[i], "enabled", "");
-            if (strcmp(enabled, "0") && strcmp(enabled, "1")) b.uncertain = true;
-            if (yaml_number(scenes->items[i], "enabled", 0) == 0) continue;
+            if (scenes->items[i]->count != 3 || (strcmp(enabled, "0") && strcmp(enabled, "1"))) b.uncertain = true;
             // The editor recognizes the opening scene by path, but Begin loads it by GUID. Recreating
             // the scene can leave the old GUID in the list even after assigning the same path again.
             const char *path = yaml_text(scenes->items[i], "path", "");
             const char *guid = yaml_text(scenes->items[i], "guid", "");
-            if (!*path || strlen(guid) != 32) b.uncertain = true;
+            if (!*path || strlen(guid) != 32 || strspn(guid, "0123456789abcdef") != 32) b.uncertain = true;
+            if (yaml_number(scenes->items[i], "enabled", 0) == 0) continue;
             for (int j = 0; j < p->groups[META_BAKE].count; j++) {
                 const asset *a = &p->groups[META_BAKE].items[j];
                 if (strcmp(a->local, path) != 0) continue;
@@ -6228,6 +6247,7 @@ static build_scenes read_build_scenes(project *p)
             snprintf(b.guids[b.count++], 33, "%s", guid);
         }
     }
+    free(body);
     yaml_free(&f);
     return b;
 }

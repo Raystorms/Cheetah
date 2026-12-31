@@ -217,6 +217,8 @@ typedef struct map_component {
     int collision_count;
     map_field *hides; // ...and its fields whose objects this machine's own code turns off (the facts' `hides`): unity_hides.inc
     int hide_count;
+    int data_root; // The data type in p->data that owns this script's row numbers
+    int data_kind; // -1 for an abstract root, 0 for a standalone class, 1 up for concrete variants
     bool tile; // A data type whose assets are tiles, of a class under TileBase (the facts' `tile`): unity_tilemaps.inc
 } map_component;
 
@@ -365,6 +367,7 @@ typedef struct map_row {
     char guid[33];         // Its file's
     int64_t file_id;       // Its object's in the file
     int type;              // Its data type, in project's data
+    int script;            // Its concrete class, whose fields Unity saved
     int item;              // Its file, in project's items
     char *unity;           // Its name in Unity (m_Name)
     char *name;            // ...as Purr's, its type's alone
@@ -786,7 +789,7 @@ static bool csharp_says(const project *p, const char *const *words)
 static void action_limits_read(project *p, const json *facts); // unity_actions.inc
 static void action_limits_free(project *p);
 
-// One assembly's simulated classes (UNITY_CSHARP_FOLDER's <assembly>.identities.json, version 1): its shapes and
+// One assembly's simulated classes (UNITY_CSHARP_FOLDER's <assembly>.identities.json, version 2 for asset families): its shapes and
 // enums after the project's, as components.json has them, and each class a component, with its fields Unity serializes
 // that are the simulation's state, a prefab the code makes entities from among them (kind "prefab", with the line
 // that does as "spawned"). A field of the class's own (local, or Unity's alone) stays in Unity's object, and one Unity
@@ -807,25 +810,40 @@ static bool dev_left_out(const json *of)
 
 // The facts' ScriptableObject classes ("data"), each a data type whose rows are its assets: its name, its C# class,
 // its file and line, and its fields as a component's, whose shapes are numbered from the file's first (`base`).
+static void read_data_class(project *p, const json *j, const int base, const int root, const int kind)
+{
+    const char *name = json_str(json_get(j, "name")), *file = json_str(json_get(j, "file"));
+    if (!name || !file) return;
+    grow((void **)&p->data, &p->data_capacity, p->data_count, sizeof *p->data);
+    map_component *m = &p->data[p->data_count++];
+    memset(m, 0, sizeof *m);
+    m->name = dup(name);
+    m->data_root = root;
+    m->data_kind = kind;
+    m->identity = true; // The game's own C#: an enum's number with no member is the field's, as a simulated class's
+    m->file = dup(file);
+    m->line = json_int(json_get(j, "line"), 0);
+    m->class_name = json_dup(j, "class");
+    if (!m->class_name) m->class_name = dup(name);
+    const json *tile = json_get(j, "tile");
+    m->tile = tile && tile->kind == JSON_TRUE;
+    m->fields = read_fields(json_get(j, "fields"), &m->field_count);
+    for (int k = 0; k < m->field_count; k++) m->fields[k].shape += base;
+}
+
+// Only a concrete script has a GUID. A family's variants have their own field layouts (including
+// inherited fields), but all references, names and row numbers belong to the abstract data type.
 static void read_data(project *p, const json *data, const int base)
 {
     for (int i = 0; data && data->kind == JSON_ARRAY && i < data->count; i++) {
         const json *j = data->items[i];
-        const char *name = json_str(json_get(j, "name")), *file = json_str(json_get(j, "file"));
-        if (!name || !file || dev_left_out(j)) continue;
-        grow((void **)&p->data, &p->data_capacity, p->data_count, sizeof *p->data);
-        map_component *m = &p->data[p->data_count++];
-        memset(m, 0, sizeof *m);
-        m->name = dup(name);
-        m->identity = true; // The game's own C#: an enum's number with no member is the field's, as a simulated class's
-        m->file = dup(file);
-        m->line = json_int(json_get(j, "line"), 0);
-        m->class_name = json_dup(j, "class");
-        if (!m->class_name) m->class_name = dup(name);
-        const json *tile = json_get(j, "tile");
-        m->tile = tile && tile->kind == JSON_TRUE;
-        m->fields = read_fields(json_get(j, "fields"), &m->field_count);
-        for (int k = 0; k < m->field_count; k++) m->fields[k].shape += base;
+        if (dev_left_out(j)) continue;
+        const json *variants = json_get(j, "variants");
+        const int count = variants && variants->kind == JSON_ARRAY ? variants->count : 0;
+        const int root = p->data_count;
+        read_data_class(p, j, base, root, count ? -1 : 0);
+        if (p->data_count == root) continue;
+        for (int k = 0; k < count; k++) read_data_class(p, variants->items[k], base, root, k + 1);
     }
 }
 
@@ -895,8 +913,8 @@ static void read_identities(void *user, const char *path)
         say_error_at(said, 0, 0, "this file has no valid list of simulated classes (JSON \"identities\"). Recompile the "
                      "project's C# in Unity");
         p->failed = true;
-    } else if (version != 1) {
-        say_error_at(said, 0, 0, "this file is version %d, but this purr reads version 1. Update purr and the project's "
+    } else if (version != 1 && version != 2) {
+        say_error_at(said, 0, 0, "this file is version %d, but this purr reads versions 1 and 2. Update purr and the project's "
                      "package so their versions match", version);
         p->failed = true;
     } else {
@@ -1179,6 +1197,7 @@ static void find_data_scripts(project *p)
 {
     for (int i = 0; i < p->data_count; i++) {
         map_component *c = &p->data[i];
+        if (c->data_kind < 0) continue;
         char *outer = outer_class(c);
         if (outer) {
             say_error_at(c->file, c->line, 0,
@@ -1255,7 +1274,14 @@ static void index_component_guids(project *p)
             if (!p->data[i].guid[0]) continue;
             uint32_t at = guid_hash(p->data[i].guid) & mask;
             while (p->data_buckets[at] >= 0) {
-                if (strcmp(p->data[p->data_buckets[at]].guid, p->data[i].guid) == 0) break;
+                const map_component *other = &p->data[p->data_buckets[at]];
+                if (strcmp(other->guid, p->data[i].guid) == 0) {
+                    say_error_at(p->data[i].file, p->data[i].line, 0,
+                                 "%s and %s have the same script GUID. Give each asset class its own script",
+                                 p->data[i].class_name, other->class_name);
+                    p->failed = true;
+                    break;
+                }
                 at = (at + 1u) & mask;
             }
             if (p->data_buckets[at] < 0) p->data_buckets[at] = i;
@@ -4477,7 +4503,8 @@ static void read_rows(project *p)
             memset(r, 0, sizeof *r);
             memcpy(r->guid, a->guid, sizeof r->guid);
             r->file_id = d->file_id;
-            r->type = type;
+            r->type = p->data[type].data_root;
+            r->script = type;
             r->item = i;
             r->unity = dup(yaml_text(d->body, "m_Name", ""));
             r->body = d->body;
@@ -4488,6 +4515,15 @@ static void read_rows(project *p)
     }
     free(read.bodies);
     if (p->row_count) qsort(p->rows, (size_t)p->row_count, sizeof *p->rows, compare_rows);
+    // A reference must identify exactly one row, even when several scripts share a data type.
+    for (int i = 1; i < p->row_count; i++) {
+        const map_row *row = &p->rows[i];
+        if (compare_rows(row, row - 1) != 0) continue;
+        say_error_at(p->groups[META_BAKE].items[row->item].local, 0, 0,
+                     "duplicate asset reference (GUID %s, fileID %lld). Give each asset a unique local ID",
+                     row->guid, (long long)row->file_id);
+        p->failed = true;
+    }
     name_rows(p);
 }
 
@@ -4966,7 +5002,7 @@ static char *write_rows(project *p)
     const map_field name_field = {name_key, m_name, -1, NULL, 0, NULL, 0, NULL, NULL, NULL, NULL, false, false, false, false, NULL};
     for (int i = 0; i < p->row_count; i++) {
         const map_row *row = &p->rows[i];
-        const map_component *c = &p->data[row->type];
+        const map_component *c = &p->data[row->script];
         asset *a = &p->groups[META_BAKE].items[row->item];
         node *n = new_node();
         free(n->name);
@@ -5011,6 +5047,7 @@ static char *write_rows(project *p)
             }
             free(value.s);
         }
+        if (c->data_kind > 0) putf(&values, "%spurrClass = %d", values.n ? ", " : "", c->data_kind);
         if (c->tile) putf(&values, "%stileItIs = Tiles.Tile.%s", values.n ? ", " : "", tile_row_of(row->guid, row->file_id)); // The tile this asset is
         if (o->unread) {
             const map_shape *s = unread_shape(p, shape_of(p, o->unread->shape), 0);
@@ -5024,7 +5061,7 @@ static char *write_rows(project *p)
                     s && s->cs ? s->cs : s ? s->type : "type", use);
             p->failed = true;
         }
-        putf(&out, "\n// %s\ndata %s %s { %s }\n", a->local, c->name, row->name, values.s);
+        putf(&out, "\n// %s\ndata %s %s { %s }\n", a->local, p->data[row->type].name, row->name, values.s);
         free(values.s);
         free_node(n);
     }
@@ -6815,6 +6852,7 @@ static bool bake_assets(const project *of, const unity_package *packages, const 
     char *rows = write_rows(&p);
     if (p.data_count || tilemaps_asked) puts_(&map, ", \"data\": [");
     for (int i = 0; i < p.data_count; i++) {
+        if (p.data[i].data_kind > 0) continue;
         puts_(&map, i ? ",\n    {\"type\": " : "\n    {\"type\": ");
         put_json(&map, p.data[i].name);
         puts_(&map, ", \"class\": ");

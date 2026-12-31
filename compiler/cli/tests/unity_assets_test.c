@@ -1051,12 +1051,12 @@ PURR_TEST(unity_simulated_classes_facts_that_cannot_be_used)
 
     char *newer = sys_read_file(PURR_UNITY_SCRATCH "/" UNITY_CSHARP_FOLDER "Game" UNITY_IDENTITIES_SUFFIX, NULL);
     PURR_REQUIRE(newer != NULL && strstr(newer, "\"version\": 1") != NULL);
-    strstr(newer, "\"version\": 1")[strlen("\"version\": ")] = '2';
+    strstr(newer, "\"version\": 1")[strlen("\"version\": ")] = '3';
     thing_project(newer, true);
     free(newer);
     PURR_CHECK(!read_saying(assets, said, sizeof said));
-    PURR_CHECK(says(said, UNITY_CSHARP_FOLDER "Game.identities.json: error: this file is version 2, but this purr "
-                          "reads version 1. Update purr and the project's package so their versions match\n"));
+    PURR_CHECK(says(said, UNITY_CSHARP_FOLDER "Game.identities.json: error: this file is version 3, but this purr "
+                          "reads versions 1 and 2. Update purr and the project's package so their versions match\n"));
 
     thing_project("component Thing { }\n", true);
     PURR_CHECK(!read_saying(assets, said, sizeof said));
@@ -4498,6 +4498,101 @@ PURR_TEST(unity_data_assets_are_rows)
         "  cost: 101\n")));
     PURR_CHECK(unity_assets_stamp(assets) != before);
     sys_remove_tree(PURR_UNITY_SCRATCH);
+}
+
+// Two same-name siblings, one with the same local ID as an asset in another file.
+// Reordering the YAML documents must change neither row numbers nor references.
+PURR_TEST(unity_data_subasset_links)
+{
+    data_project("", ", {\"name\": \"Shelf\", \"class\": \"Shelf\", \"file\": \"Assets/Scripts/Shelf.cs\", "
+                     "\"line\": 2, \"fields\": [" DATA_FIELD("items", 2) "]}");
+#define GUID_SHELF "7e5700000000000000000000000000c4"
+#define SHELF "--- !u!114 &12\nMonoBehaviour:\n  m_Script: {fileID: 11500000, guid: " GUID_SHELF ", type: 3}\n" \
+              "  m_Name: Stock\n  items:\n  - {fileID: 11400000}\n  - {fileID: -4300000000000000000}\n" \
+              "  - {fileID: 0}\n  - " ASSET_TO(11400000, GUID_BASIC) "\n  - {fileID: 11400000}\n"
+#define CHEAP BLUEPRINT(-4300000000000000000, "Twin", "  cost: 1\n  upgrade: {fileID: 11400000}\n")
+#define DEAR BLUEPRINT(11400000, "Twin", "  cost: 2\n  upgrade: " ASSET_TO(11400000, GUID_BASIC) "\n")
+    const char *pack = PURR_UNITY_SCRATCH "/Assets/Data/Pack.asset";
+    sys_write_text(PURR_UNITY_SCRATCH "/Assets/Scripts/Shelf.cs.meta", META(GUID_SHELF));
+    sys_write_text(pack, YAML_HEAD DEAR SHELF CHEAP);
+    unity_sources first, again;
+    PURR_REQUIRE(unity_assets_read(PURR_UNITY_SCRATCH "/Assets", NULL, 0, &first));
+    const char *rows = text_of(&first, UNITY_DATA_PATH);
+    PURR_CHECK(has(rows, "data TurretBlueprint Twin { name = \"Twin\", cost = 1, upgrade = TurretBlueprint.Twin_2 }"));
+    PURR_CHECK(has(rows, "data TurretBlueprint Twin_2 { name = \"Twin\", cost = 2, upgrade = TurretBlueprint.Basic }"));
+    PURR_CHECK(has(rows, "data Shelf Stock { name = \"Stock\", items = [TurretBlueprint.Twin_2, TurretBlueprint.Twin, "
+                         "default, TurretBlueprint.Basic, TurretBlueprint.Twin_2] }"));
+    sys_write_text(pack, YAML_HEAD CHEAP DEAR SHELF);
+    PURR_REQUIRE(unity_assets_read(PURR_UNITY_SCRATCH "/Assets", NULL, 0, &again));
+    PURR_CHECK(reads(&again, UNITY_DATA_PATH, rows));
+    PURR_CHECK(strcmp(first.map, again.map) == 0);
+    unity_sources_free(&again);
+    unity_sources_free(&first);
+
+    sys_write_text(pack, YAML_HEAD SHELF CHEAP BLUEPRINT(11400000, "Twin", "  upgrade: {fileID: 12}\n"));
+    char said[4096];
+    PURR_CHECK(!read_saying(PURR_UNITY_SCRATCH "/Assets", said, sizeof said));
+    PURR_CHECK(has(said, "TurretBlueprint.upgrade is set to Assets/Data/Pack.asset, which is a Shelf"));
+
+    sys_write_text(pack, YAML_HEAD CHEAP DEAR CHEAP);
+    PURR_CHECK(!read_saying(PURR_UNITY_SCRATCH "/Assets", said, sizeof said));
+    PURR_CHECK(has(said, "duplicate asset reference (GUID " GUID_BUNDLE ", fileID -4300000000000000000)"));
+    sys_remove_tree(PURR_UNITY_SCRATCH);
+#undef DEAR
+#undef CHEAP
+#undef SHELF
+#undef GUID_SHELF
+}
+
+// Feed the C# lowerer's real facts to the reader. A single file has two concrete scripts,
+// out of tag order, and both the asset and the prefab name them through their abstract root.
+PURR_TEST(unity_data_asset_family)
+{
+#define FAMILY PURR_CSHARP_TESTS "/identity-asset-family/"
+#define GUID_GUARD_CARD "7e5700000000000000000000000000c5"
+#define GUID_SPARK_CARD "7e5700000000000000000000000000c6"
+    char *facts = sys_read_file(FAMILY "identity-asset-family.identities.expected", NULL);
+    char *expected = sys_read_file(FAMILY "rows.tprefab", NULL);
+    PURR_REQUIRE(facts && expected);
+    sys_remove_tree(PURR_UNITY_SCRATCH);
+    sys_mkdirs(PURR_UNITY_SCRATCH "/Assets");
+    sys_mkdirs(PURR_UNITY_SCRATCH "/" UNITY_CSHARP_FOLDER);
+    sys_write_text(PURR_UNITY_SCRATCH "/" UNITY_CSHARP_FOLDER "Game" UNITY_IDENTITIES_SUFFIX, facts);
+    free(facts);
+    sys_write_text(PURR_UNITY_SCRATCH "/Deck.cs.meta", META(GUID_BUILDER));
+    sys_write_text(PURR_UNITY_SCRATCH "/Guard.cs.meta", META(GUID_GUARD_CARD));
+    sys_write_text(PURR_UNITY_SCRATCH "/Spark.cs.meta", META(GUID_SPARK_CARD));
+    sys_write_text(PURR_UNITY_SCRATCH "/Assets/Deck.asset.meta", META(GUID_BUNDLE));
+    sys_write_text(PURR_UNITY_SCRATCH "/Assets/Deck.asset", YAML_HEAD
+        "--- !u!114 &11400000\nMonoBehaviour:\n  m_Script: {fileID: 11500000, guid: " GUID_GUARD_CARD ", type: 3}\n"
+        "  m_Name: Twin\n  cost: 6\n  armor: 8\n  damage: 999\n"
+        "--- !u!114 &-42\nMonoBehaviour:\n  m_Script: {fileID: 11500000, guid: " GUID_SPARK_CARD ", type: 3}\n"
+        "  m_Name: Twin\n  cost: 5\n  bonus: 2\n  damage: 11\n  next: {fileID: 11400000}\n"
+        "  choices:\n  - {fileID: 11400000}\n  - {fileID: 0}\n");
+    sys_write_text(PURR_UNITY_SCRATCH "/Assets/Table.prefab.meta", META(GUID_NEST));
+    sys_write_text(PURR_UNITY_SCRATCH "/Assets/Table.prefab", YAML_HEAD PREFAB_OBJECT(1, "Table", " []", "0",
+        SCRIPT_OF(1, GUID_BUILDER, "  first: " ASSET_TO(-42, GUID_BUNDLE) "\n  cards:\n  - " ASSET_TO(-42, GUID_BUNDLE)
+            "\n  - " ASSET_TO(11400000, GUID_BUNDLE) "\n  - {fileID: 0}\n  hand:\n  - " ASSET_TO(11400000, GUID_BUNDLE) "\n")));
+    unity_sources s;
+    PURR_REQUIRE(unity_assets_read(PURR_UNITY_SCRATCH "/Assets", NULL, 0, &s));
+    PURR_CHECK(reads(&s, UNITY_DATA_PATH, expected));
+    PURR_CHECK(has(text_of(&s, "Assets/Table.prefab"),
+        "Deck { first = Card.Twin, cards = [Card.Twin, Card.Twin_2, default], hand = [Card.Twin_2] }"));
+    PURR_CHECK(has(s.map, "\"data\": [\n    {\"type\": \"Card\", \"class\": \"Card\", \"rows\": ["
+        "{\"guid\": \"" GUID_BUNDLE "\", \"file\": -42, \"name\": \"Twin\"}, "
+        "{\"guid\": \"" GUID_BUNDLE "\", \"file\": 11400000, \"name\": \"Twin_2\"}]}\n]"));
+    free(expected);
+    unity_sources_free(&s);
+
+    // Two classes claiming one script must never silently pick the first tag.
+    sys_write_text(PURR_UNITY_SCRATCH "/Spark.cs.meta", META(GUID_GUARD_CARD));
+    char said[4096];
+    PURR_CHECK(!read_saying(PURR_UNITY_SCRATCH "/Assets", said, sizeof said));
+    PURR_CHECK(has(said, "Spark and Guard have the same script GUID"));
+    sys_remove_tree(PURR_UNITY_SCRATCH);
+#undef GUID_SPARK_CARD
+#undef GUID_GUARD_CARD
+#undef FAMILY
 }
 
 // A Prefab Variant's own values for the fields that name rows, alone and in a list, go over its prefab's, which has

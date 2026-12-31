@@ -247,7 +247,9 @@ namespace PurrNet.Cheetah.Unity
             {
                 if (at.FullName == Tiles) return DataOf(Tiles);
             }
-            return DataOf(type.FullName);
+            // A shown line can ask for a sealed variant. IdentityRows<T> filters the family's
+            // rows with "as T", keeping the same numbers as the abstract root.
+            return DataOf(type.FullName) ?? (type.BaseType?.IsAbstract == true ? DataOf(type.BaseType.FullName) : null);
         }
 
         // The GameObject at `path` under `root` (a prefab's root or instance), or null. A path is names from the root,

@@ -1,5 +1,5 @@
-// The game's ScriptableObjects: data the build bakes. Each class is a Purr `data` type and each of its assets a row:
-// a field typed by one is simulation state that says which asset (`default` is none,
+// The game's ScriptableObjects: one Purr `data` type per standalone class or closed family and one row per asset.
+// A field typed by one is simulation state that says which asset (`default` is none,
 // `==` says whether two are the same), and a read of the asset's field is the build's constant. A method or a
 // property with code is a function of the row, `ItemData_Worth(ItemData self)`. What the build can't hold of an
 // asset (Unity's own objects, a class that is no data: Lowerer.Data.cs) is left out of the row and refused where the simulation's code reads it; a
@@ -115,21 +115,62 @@ namespace PurrNet.Cheetah.CSharp
         AssetField AssetFieldOf(IFieldSymbol field) =>
             field != null && IsAssetClass(field.ContainingType) ? AssetLayout(field.ContainingType).FirstOrDefault(f => Same(f.Member, field)) : null;
 
-        // Why a data type has no rows the simulation can name: one ScriptableObject derived from another (a field of
-        // the base's type could hold an asset of either), an abstract or a generic one. Null where it has.
-        static string AssetClassRefusal(INamedTypeSymbol type, Compilation compilation)
+        // A closed family has one data type, named for the abstract root. The concrete scripts
+        // share its row numbers. Tag zero belongs to default, the others are in ordinal class order.
+        Dictionary<ISymbol, INamedTypeSymbol[]> assetKinds;
+
+        INamedTypeSymbol[] AssetKinds(INamedTypeSymbol root)
+        {
+            assetKinds ??= compilation.GetSymbolsWithName(_ => true, SymbolFilter.Type).OfType<INamedTypeSymbol>()
+                .Where(t => IsAssetClass(t.BaseType) && IsAssetClass(t))
+                .GroupBy(t => (ISymbol)t.BaseType.OriginalDefinition, SymbolEqualityComparer.Default)
+                .ToDictionary(group => group.Key, group => group.OrderBy(MetadataName, StringComparer.Ordinal).ToArray(), SymbolEqualityComparer.Default);
+            return assetKinds.TryGetValue(root.OriginalDefinition, out INamedTypeSymbol[] kinds) ? kinds : Array.Empty<INamedTypeSymbol>();
+        }
+
+        static string AssetClassRefusal(INamedTypeSymbol type, INamedTypeSymbol[] kinds)
         {
             string fix = IsTileAsset(type) ? "Give each kind of tile its own class that derives directly from Tile." : "Give each kind of asset its own class that derives directly from ScriptableObject.";
-            if (type.IsAbstract)
-                return $"`{type.Name}` is abstract, so simulated code can't use its assets. {fix}";
             if (type.IsGenericType)
                 return $"`{type.Name}` is generic, so simulated code can't use its assets. {fix}";
             if (type.BaseType is INamedTypeSymbol parent && IsAssetClass(parent))
-                return $"`{type.Name}` derives from `{parent.Name}`, and simulated code doesn't support asset classes that inherit from each other. {fix}";
-            var derived = compilation.GetSymbolsWithName(_ => true, SymbolFilter.Type).OfType<INamedTypeSymbol>()
-                .FirstOrDefault(t => t.BaseType is INamedTypeSymbol b && Same(b.OriginalDefinition, type.OriginalDefinition) && IsAssetClass(t));
-            if (derived != null)
-                return $"`{derived.Name}` derives from `{type.Name}`, and simulated code doesn't support asset classes that inherit from each other. {fix}";
+                return IsTileAsset(type) ? $"`{type.Name}` derives from `{parent.Name}`, and simulated code doesn't support asset classes that inherit from each other. {fix}"
+                    : $"`{type.Name}` is a derived asset. Store `{parent.Name}` references and test them with `is {type.Name}`.";
+            if (!IsTileAsset(type) && IsScriptable(type.BaseType) && !IsUnity(type.BaseType))
+                return $"`{type.Name}` inherits from an asset outside this compilation. Keep the whole asset family in one assembly.";
+            if (kinds.Length == 0)
+                return type.IsAbstract ? $"`{type.Name}` is abstract and has no concrete asset classes in this compilation. {fix}" : null;
+            if (IsTileAsset(type))
+                return $"`{kinds[0].Name}` derives from `{type.Name}`, and simulated code doesn't support asset classes that inherit from each other. {fix}";
+            if (!type.IsAbstract || type.BaseType?.Name != "ScriptableObject" || !IsUnity(type.BaseType))
+                return $"An asset family needs an abstract root derived directly from ScriptableObject. Make `{type.Name}` that root.";
+            HashSet<string> names = new HashSet<string>(StringComparer.Ordinal) { "purrClass" };
+            // Row fields share one namespace. Former names need only be unambiguous in a single script's YAML.
+            HashSet<string> inherited = new HashSet<string>(StringComparer.Ordinal);
+            foreach (INamedTypeSymbol member in new[] { type }.Concat(kinds))
+            {
+                if (IsDev(member))
+                    return $"Remove [Dev] from `{member.Name}`. Asset families must be present in every build.";
+                if (!Same(member, type) && (!member.IsSealed || member.IsGenericType))
+                    return $"`{member.Name}` must be sealed and non-generic. Use one level of asset inheritance.";
+                HashSet<string> keys = Same(member, type) ? inherited : new HashSet<string>(inherited, StringComparer.Ordinal);
+                foreach (ISymbol item in member.GetMembers())
+                {
+                    if (item is IMethodSymbol { MethodKind: MethodKind.UserDefinedOperator, Name: "op_Equality" or "op_Inequality" })
+                        return $"Asset equality compares rows. Replace equality operators on `{member.Name}` with a named method.";
+                    if (item.IsStatic || item.IsImplicitlyDeclared) continue;
+                    if (item.IsVirtual || item.IsAbstract || item.IsOverride)
+                        return $"`{member.Name}.{item.Name}` needs virtual dispatch. Use non-virtual asset members and branch with `is` instead.";
+                    if (!(item is IFieldSymbol field)) continue;
+                    bool saved = Serialized(field, null);
+                    if (field.Name == "name" || saved && !names.Add(field.Name))
+                        return $"Rename `{member.Name}.{field.Name}`. Serialized field names must be unique across the `{type.Name}` family, including reserved names `name` and `purrClass`.";
+                    if (!saved) continue;
+                    foreach (string key in FormerNames(field).Append(field.Name).Distinct(StringComparer.Ordinal))
+                        if (!keys.Add(key))
+                            return $"The serialized key `{key}` names multiple fields in `{member.Name}`. Check inherited fields and [FormerlySerializedAs].";
+                }
+            }
             return null;
         }
 
@@ -139,19 +180,25 @@ namespace PurrNet.Cheetah.CSharp
         // the build holds, with its C# initializer as the value a row that doesn't say one has.
         void AssetShape(ClassDeclarationSyntax syntax, INamedTypeSymbol symbol)
         {
-            if (AssetClassRefusal(symbol, compilation) is string refused)
+            INamedTypeSymbol[] kinds = AssetKinds(symbol);
+            if (AssetClassRefusal(symbol, kinds) is string refused)
             {
                 Report(syntax.Identifier, "PCS0565", refused);
                 return;
             }
-            var layout = AssetLayout(symbol);
             assetTypes.Add(symbol);
             Declare(symbol, syntax, syntax.Identifier);
+            // Declare each field once. The bake reads just the concrete script's layout.
+            List<AssetField> layout = new List<AssetField>(AssetLayout(symbol));
+            foreach (INamedTypeSymbol kind in kinds)
+                layout.AddRange(AssetLayout(kind).Where(f => Same(f.Member.ContainingType, kind)));
             Line(0, "data " + symbol.Name);
             Line(0, "{");
             // Object.name, which a game reads of an asset; the game's own `name` field is that
             if (!layout.Any(f => f.Member.Name == "name"))
                 Line(1, "string name;");
+            if (kinds.Length > 0)
+                Line(1, "int purrClass;");
             if (IsTileAsset(symbol)) // (Unity.Tilemaps, TileRow)
                 Line(1, "Tiles.Tile " + TileOfRow + ";");
             var saved = model;
@@ -195,20 +242,38 @@ namespace PurrNet.Cheetah.CSharp
             bool first = true;
             foreach (var type in assetTypes.Distinct(SymbolEqualityComparer.Default).Cast<INamedTypeSymbol>().OrderBy(Qualified, StringComparer.Ordinal))
             {
+                json.Append(first ? "\n" : ",\n");
+                first = false;
+                WriteAsset(type, AssetKinds(type));
+            }
+            return json.ToString();
+
+            void WriteAsset(INamedTypeSymbol type, INamedTypeSymbol[] kinds)
+            {
                 // The file Unity has the class as a script of: the one named after it, as an identity's
                 var parts = type.DeclaringSyntaxReferences.Select(r => r.GetSyntax()).OfType<ClassDeclarationSyntax>().ToList();
                 var script = parts.FirstOrDefault(d => System.IO.Path.GetFileNameWithoutExtension(d.SyntaxTree.FilePath) == type.Name) ?? parts[0];
                 var span = script.Identifier.GetLocation().GetLineSpan();
-                json.Append(first ? "\n" : ",\n");
-                first = false;
-                json.Append("    { \"name\": ").Append(Json(Qualified(type))).Append(", \"class\": ").Append(Json(MetadataName(type)))
-                    .Append(IsTileAsset(type) ? ", \"tile\": true" : "").Append(DevKey(type)).Append(", \"file\": ").Append(Json(path(span.Path))).Append(", \"line\": ").Append(span.StartLinePosition.Line + 1)
-                    .Append(",\n      \"fields\": [");
+                string indent = kinds == null ? "    " : "";
+                json.Append(indent).Append("    { \"name\": ").Append(Json(Qualified(type))).Append(", \"class\": ").Append(Json(MetadataName(type)))
+                    .Append(IsTileAsset(type) ? ", \"tile\": true" : "").Append(DevKey(type)).Append(", \"file\": ").Append(Json(path(span.Path))).Append(", \"line\": ").Append(span.StartLinePosition.Line + 1);
+                if (kinds is { Length: > 0 })
+                {
+                    json.Append(",\n      \"variants\": [\n");
+                    for (int i = 0; i < kinds.Length; i++)
+                    {
+                        if (i > 0) json.Append(",\n");
+                        WriteAsset(kinds[i], null);
+                    }
+                    json.Append("\n      ] }");
+                    return;
+                }
+                json.Append(",\n").Append(indent).Append("      \"fields\": [");
                 var held = AssetLayout(type).Where(f => f.Type != null).ToList();
                 for (int i = 0; i < held.Count; i++)
                 {
                     var field = held[i].Member;
-                    json.Append(i == 0 ? "\n" : ",\n").Append("        { \"name\": ").Append(Json(field.Name)).Append(", \"key\": ").Append(Json(field.Name));
+                    json.Append(i == 0 ? "\n" : ",\n").Append(indent).Append("        { \"name\": ").Append(Json(field.Name)).Append(", \"key\": ").Append(Json(field.Name));
                     var formerly = FormerNames(field);
                     if (formerly.Count > 0)
                         json.Append(", \"formerly\": [").Append(string.Join(", ", formerly.Select(Json))).Append(']');
@@ -218,16 +283,61 @@ namespace PurrNet.Cheetah.CSharp
                             .Append(use.GetLocation().GetLineSpan().StartLinePosition.Line + 1).Append(" }");
                     json.Append(", \"shape\": ").Append(ShapeOf(field.Type, field, shapes, enums, prefabs.Contains(field) ? field : null)).Append(StartsFact(field, field.Type)).Append(" }");
                 }
-                json.Append(held.Count == 0 ? "] }" : "\n      ] }");
+                json.Append(held.Count == 0 ? "] }" : "\n" + indent + "      ] }");
             }
-            return json.ToString();
+        }
+
+        static INamedTypeSymbol AssetRoot(INamedTypeSymbol type) =>
+            IsAssetClass(type.BaseType) ? type.BaseType : type;
+
+        // Only the root can be stored. A declaration pattern introduces a narrower C# local,
+        // still the very same row, after checking the tag. Evaluate the source exactly once.
+        string AssetTest(string row, ITypeSymbol source, ITypeSymbol target)
+        {
+            if (!(source is INamedTypeSymbol from) || !(target is INamedTypeSymbol to)
+                || !IsAssetClass(from) || !IsAssetClass(to) || IsTileAsset(from))
+                return null;
+            INamedTypeSymbol root = AssetRoot(from);
+            if (!root.IsAbstract || !Same(root, AssetRoot(to)))
+                return null;
+            Reach(root);
+            if (Same(to, root))
+                return OperandText(row) + " != default";
+            int index = Array.FindIndex(AssetKinds(root), t => Same(t, to));
+            return index < 0 ? null : Primary(row) + ".purrClass == " + (index + 1);
+        }
+
+        string AssetPattern(IsPatternExpressionSyntax pattern)
+        {
+            if (!(model.GetTypeInfo(pattern.Expression).Type is INamedTypeSymbol source) || !IsAssetClass(source) || IsTileAsset(source))
+                return null;
+            if (!AssetRoot(source).IsAbstract) return null;
+            if (AsksForOne(pattern.Pattern) is bool there)
+                return OperandText(Expression(pattern.Expression)) + (there ? " != default" : " == default");
+            bool negated = pattern.Pattern is UnaryPatternSyntax not && not.IsKind(SyntaxKind.NotPattern);
+            PatternSyntax inner = negated ? ((UnaryPatternSyntax)pattern.Pattern).Pattern : pattern.Pattern;
+            INamedTypeSymbol tested = ClassOf(inner, model);
+            if (!IsAssetClass(tested))
+                return null;
+            if (inner is DeclarationPatternSyntax { Designation: SingleVariableDesignationSyntax single }
+                && model.GetDeclaredSymbol(single) is ILocalSymbol local)
+            {
+                string name = RowName(local);
+                string test = AssetTest(name, source, tested);
+                if (test == null) return null;
+                string bind = Use("ValueNamed", ValueNamedCode) + "(" + Expression(pattern.Expression) + ", out "
+                    + (OutMut(local) ? "mut " : "") + Reference(AssetRoot(source)) + " " + name + ")";
+                return (negated ? "!(" : "(") + bind + " && " + test + ")";
+            }
+            string check = AssetTest(Expression(pattern.Expression), source, tested);
+            return check != null && negated ? "!(" + check + ")" : check;
         }
 
         // ---- Its methods and properties: functions of the row ----
 
         // The parameter a data type's method or property is handed its row by: `ItemData self`.
         string RowParameter(ISymbol member) =>
-            !member.IsStatic && IsAssetClass(member.ContainingType) ? Reference(member.ContainingType) + " self" : null;
+            !member.IsStatic && IsAssetClass(member.ContainingType) ? Reference(AssetRoot(member.ContainingType)) + " self" : null;
 
         // `int ItemData_Total(ItemData self) { return ...; }`
         // (Its setter is plain C#'s: a write from the simulation's code is refused where it is written.)

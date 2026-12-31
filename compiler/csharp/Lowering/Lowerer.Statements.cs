@@ -20,6 +20,13 @@ namespace PurrNet.Cheetah.CSharp
         void Written(StatementSyntax s, int depth)
         {
             From(s);
+            // Specialized loops can infer the element type and lose C#'s checked iteration cast.
+            if (s is ForEachStatementSyntax each && model.GetTypeInfo(each.Type).Type is INamedTypeSymbol leaf
+                && IsAssetClass(leaf) && IsAssetClass(leaf.BaseType) && !IsTileAsset(leaf))
+            {
+                RefuseAt(each.Type, "PCS0565", $"Iterate over `{leaf.BaseType.Name}` and use `is {leaf.Name} item` inside the loop.");
+                return;
+            }
             // A line of a scene that is being made, in a branch of one line (Godot.Nodes)
             if (GodotSpawnLine(s, depth))
                 return;

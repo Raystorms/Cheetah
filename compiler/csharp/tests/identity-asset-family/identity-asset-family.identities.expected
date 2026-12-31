@@ -1,0 +1,49 @@
+{ "version": 2, "assembly": "Game",
+  "identities": [
+    { "name": "Deck", "class": "Deck", "file": "Deck.cs", "line": 8, "transform": false,
+      "fields": [
+        { "name": "first", "key": "first", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "cards", "key": "cards", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "hand", "key": "hand", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "score", "key": "score", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Deck_Play", "method": "Play", "kind": "simulate", "line": 26 }],
+      "commands": [{ "purr": "Deck_Pick", "method": "Pick", "payload": [0], "line": 18 }],
+      "shown": [
+        { "timing": "once", "method": "Play", "line": 35, "lines": 1, "event": "PurrShown_Game_Card", "id": 2032022786, "plays": "Purr__Once0", "values": [{ "name": "spark", "type": "Card" }], "reads": [] }
+      ] }
+  ],
+  "shapes": [
+    { "form": "data", "type": "Card" },
+    { "form": "list", "type": "List<Card>", "element": 0 },
+    { "form": "number", "type": "int" },
+    { "form": "prefab", "type": "Prefab" }
+  ],
+  "enums": [],
+  "data": [
+    { "name": "Card", "class": "Card", "file": "Card.cs", "line": 4,
+      "variants": [
+        { "name": "Guard", "class": "Guard", "file": "Guard.cs", "line": 1,
+          "fields": [
+            { "name": "cost", "key": "cost", "shape": 2 },
+            { "name": "bonus", "key": "bonus", "shape": 2 },
+            { "name": "effect", "key": "effect", "spawned": { "file": "Deck.cs", "line": 22 }, "shape": 3 },
+            { "name": "next", "key": "next", "shape": 0 },
+            { "name": "choices", "key": "choices", "shape": 1 },
+            { "name": "armor", "key": "armor", "shape": 2 }
+          ] },
+        { "name": "Spark", "class": "Spark", "file": "Spark.cs", "line": 3,
+          "fields": [
+            { "name": "cost", "key": "cost", "shape": 2 },
+            { "name": "bonus", "key": "bonus", "shape": 2 },
+            { "name": "effect", "key": "effect", "spawned": { "file": "Deck.cs", "line": 22 }, "shape": 3 },
+            { "name": "next", "key": "next", "shape": 0 },
+            { "name": "choices", "key": "choices", "shape": 1 },
+            { "name": "damage", "key": "damage", "shape": 2 }
+          ] }
+      ] }
+  ],
+  "changes": [
+    { "class": "Deck", "method": "Draw", "file": "Deck.cs", "line": 52 }
+  ] }

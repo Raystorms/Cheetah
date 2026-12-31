@@ -1,0 +1,8 @@
+// The project's ScriptableObject assets, as Purr's package for Unity bakes them: each a row of its class's data type,
+// in the order of their files' GUIDs and their IDs in the file
+
+// Assets/Deck.asset
+data Card Twin { name = "Twin", cost = 5, bonus = 2, next = Card.Twin_2, choices = [Card.Twin_2, default], damage = 11, purrClass = 2 }
+
+// Assets/Deck.asset
+data Card Twin_2 { name = "Twin", cost = 6, armor = 8, purrClass = 1 }

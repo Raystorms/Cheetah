@@ -133,6 +133,8 @@ inherited serialized fields. Its concrete script determines the type test. A vie
 - Use distinct serialized field names across the family. The bake reserves `name` and `purrClass`. A serialized key,
   including a `[FormerlySerializedAs]` name, must identify a single field in each concrete class.
 - Use non-virtual methods and properties. Virtual dispatch, derived storage types, downcasts and `as` are refused.
+  Iterate over the root type and test each element inside the loop. Use fields in family property patterns. Read a
+  computed property into a local before matching it. Equality compares rows, so use a named method for value comparisons.
   Row numbers and class tags belong to one build. Assemblies with asset families write
   version 2 of the editor's identity facts. Use a matching native `purr` tool. It also reads version 1.
 :::

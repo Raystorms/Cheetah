@@ -154,8 +154,11 @@ namespace PurrNet.Cheetah.CSharp
                 if (!Same(member, type) && (!member.IsSealed || member.IsGenericType))
                     return $"`{member.Name}` must be sealed and non-generic. Use one level of asset inheritance.";
                 HashSet<string> keys = Same(member, type) ? inherited : new HashSet<string>(inherited, StringComparer.Ordinal);
-                foreach (ISymbol item in member.GetMembers().Where(m => !m.IsStatic && !m.IsImplicitlyDeclared))
+                foreach (ISymbol item in member.GetMembers())
                 {
+                    if (item is IMethodSymbol { MethodKind: MethodKind.UserDefinedOperator, Name: "op_Equality" or "op_Inequality" })
+                        return $"Asset equality compares rows. Replace equality operators on `{member.Name}` with a named method.";
+                    if (item.IsStatic || item.IsImplicitlyDeclared) continue;
                     if (item.IsVirtual || item.IsAbstract || item.IsOverride)
                         return $"`{member.Name}.{item.Name}` needs virtual dispatch. Use non-virtual asset members and branch with `is` instead.";
                     if (!(item is IFieldSymbol field)) continue;

@@ -777,6 +777,12 @@ namespace PurrNet.Cheetah.CSharp
                         type = p.Type;
                         break;
                     case IPropertySymbol p when !p.IsStatic && at.Type is INamedTypeSymbol of && IsAsset(of):
+                        // A guard, binding or combined test may repeat the read. A getter may consume random state.
+                        if (IsAssetClass(of) && (AssetRoot(of).IsAbstract || IsAsset(p.Type)))
+                        {
+                            RefuseAt(part, "PCS0565", $"Read `{p.Name}` into a local before matching it. A property pattern can evaluate the getter more than once.");
+                            return null;
+                        }
                         text = AssetReadOf(part, p, of, at.Text);
                         type = p.Type;
                         break;

@@ -10,3 +10,6 @@ PCS0560 `new Spark` can't create a baked asset. Use a reference set in the Inspe
 PCS0565 The serialized key `cost` names multiple fields in `Duplicate`. Check inherited fields and [FormerlySerializedAs].
 PCS0565 The serialized key `previous` names multiple fields in `AlsoPrior`. Check inherited fields and [FormerlySerializedAs].
 PCS0565 Remove [Dev] from `DebugCard`. Asset families must be present in every build.
+PCS0565 Asset equality compares rows. Replace equality operators on `ValueCard` with a named method.
+PCS0565 Iterate over `Card` and use `is Spark item` inside the loop.
+PCS0565 Read `Pick` into a local before matching it. A property pattern can evaluate the getter more than once.

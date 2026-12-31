@@ -1,3 +1,4 @@
+using System.Linq;
 using PurrNet.Cheetah;
 using UnityEngine;
 using UnityEngine.Serialization;
@@ -37,8 +38,18 @@ public sealed class Tagged : BadTag
 public abstract class Kind : ScriptableObject { } // expect: PCS0565
 public sealed class Generic<T> : Kind { }
 
+public abstract class ValueCard : ScriptableObject // expect: PCS0565
+{
+    public int cost;
+    public static bool operator ==(ValueCard a, ValueCard b) => a.cost == b.cost;
+    public static bool operator !=(ValueCard a, ValueCard b) => a.cost != b.cost;
+}
+public sealed class ValueSpark : ValueCard { }
+
 public abstract class Card : ScriptableObject
 {
+    public Card[] choices;
+    public Card Pick => choices[Random.Range(0, 2)];
     public int cost;
 }
 public sealed class Spark : Card
@@ -56,6 +67,8 @@ public class Cases : SimulatedIdentity
     public Shadow shadow;
     public BadTag tagConflict;
     public Kind kind;
+    public ValueCard sameCost;
+    public Card[] cards;
     public Card card;
     public int score;
 
@@ -63,6 +76,14 @@ public class Cases : SimulatedIdentity
     void Play()
     {
         score += action.Score();
+        foreach (Spark item in cards.ToList()) // expect: PCS0565
+            score += item.damage;
+        foreach (Spark item in cards) // expect: PCS0565
+            score += item.damage;
+        if (card is Spark { Pick.cost: 6 }) // expect: PCS0565
+            score++;
+        if (card is Spark { Pick: { cost: 6 } }) // expect: PCS0565
+            score++;
         card = new Spark(); // expect: PCS0560
         card = card as Spark; // expect: PCS0565
         score += ((Spark)card).damage; // expect: PCS0565

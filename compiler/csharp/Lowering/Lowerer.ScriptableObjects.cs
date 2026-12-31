@@ -145,16 +145,27 @@ namespace PurrNet.Cheetah.CSharp
             if (!type.IsAbstract || type.BaseType?.Name != "ScriptableObject" || !IsUnity(type.BaseType))
                 return $"An asset family needs an abstract root derived directly from ScriptableObject. Make `{type.Name}` that root.";
             HashSet<string> names = new HashSet<string>(StringComparer.Ordinal) { "purrClass" };
+            // Row fields share one namespace. Former names need only be unambiguous in a single script's YAML.
+            HashSet<string> inherited = new HashSet<string>(StringComparer.Ordinal);
             foreach (INamedTypeSymbol member in new[] { type }.Concat(kinds))
             {
-                if (!Same(member, type) && (!member.IsSealed || member.IsGenericType || IsDev(member) != IsDev(type)))
-                    return $"`{member.Name}` must be sealed, non-generic and have the same [Dev] status as `{type.Name}`. Use one level of asset inheritance.";
+                if (IsDev(member))
+                    return $"Remove [Dev] from `{member.Name}`. Asset families must be present in every build.";
+                if (!Same(member, type) && (!member.IsSealed || member.IsGenericType))
+                    return $"`{member.Name}` must be sealed and non-generic. Use one level of asset inheritance.";
+                HashSet<string> keys = Same(member, type) ? inherited : new HashSet<string>(inherited, StringComparer.Ordinal);
                 foreach (ISymbol item in member.GetMembers().Where(m => !m.IsStatic && !m.IsImplicitlyDeclared))
                 {
                     if (item.IsVirtual || item.IsAbstract || item.IsOverride)
                         return $"`{member.Name}.{item.Name}` needs virtual dispatch. Use non-virtual asset members and branch with `is` instead.";
-                    if (item is IFieldSymbol field && (field.Name == "name" || Serialized(field, null) && !names.Add(field.Name)))
+                    if (!(item is IFieldSymbol field)) continue;
+                    bool saved = Serialized(field, null);
+                    if (field.Name == "name" || saved && !names.Add(field.Name))
                         return $"Rename `{member.Name}.{field.Name}`. Serialized field names must be unique across the `{type.Name}` family, including reserved names `name` and `purrClass`.";
+                    if (!saved) continue;
+                    foreach (string key in FormerNames(field).Append(field.Name).Distinct(StringComparer.Ordinal))
+                        if (!keys.Add(key))
+                            return $"The serialized key `{key}` names multiple fields in `{member.Name}`. Check inherited fields and [FormerlySerializedAs].";
                 }
             }
             return null;

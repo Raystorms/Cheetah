@@ -1,4 +1,4 @@
-{ "version": 1, "assembly": "Game",
+{ "version": 2, "assembly": "Game",
   "identities": [
     { "name": "Deck", "class": "Deck", "file": "Deck.cs", "line": 8, "transform": false,
       "fields": [
@@ -43,4 +43,7 @@
             { "name": "damage", "key": "damage", "shape": 2 }
           ] }
       ] }
+  ],
+  "changes": [
+    { "class": "Deck", "method": "Draw", "file": "Deck.cs", "line": 52 }
   ] }

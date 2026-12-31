@@ -1,5 +1,6 @@
 using PurrNet.Cheetah;
 using UnityEngine;
+using UnityEngine.Serialization;
 
 public struct Main : IScene { }
 
@@ -47,6 +48,8 @@ public sealed class Spark : Card
 
 public class Cases : SimulatedIdentity
 {
+    public Renamed renamed;
+    public Prior prior;
     public Concrete concrete;
     public Open open;
     public Abstract action;
@@ -70,3 +73,24 @@ public class Cases : SimulatedIdentity
         }
     }
 }
+
+public abstract class Renamed : ScriptableObject // expect: PCS0565
+{
+    public int cost;
+}
+public sealed class Duplicate : Renamed
+{
+    [FormerlySerializedAs("cost")] public int damage;
+}
+
+public abstract class Prior : ScriptableObject // expect: PCS0565
+{
+    [FormerlySerializedAs("previous")] public int cost;
+}
+public sealed class AlsoPrior : Prior
+{
+    [FormerlySerializedAs("previous")] public int damage;
+}
+
+[Dev] public abstract class DebugCard : ScriptableObject { } // expect: PCS0565
+[Dev] public sealed class DebugSpark : DebugCard { }

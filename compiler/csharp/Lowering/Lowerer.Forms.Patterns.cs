@@ -435,8 +435,10 @@ namespace PurrNet.Cheetah.CSharp
             int tests = pattern.Pattern.DescendantNodesAndSelf().Count(n => n is ConstantPatternSyntax || n is RelationalPatternSyntax || n is RecursivePatternSyntax || n is SingleVariableDesignationSyntax);
             PatternValue value;
             // `Next() is > 3 and < 9`: worked out once, in a local the test itself declares
-            if (tests > 1 && !IsRepeatable(pattern.Expression) && model.GetTypeInfo(pattern.Expression).Type is INamedTypeSymbol { IsTupleType: false } once
-                && IsPlainValue(once.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T ? once.TypeArguments[0] : once))
+            // An asset test may read a tag and several fields, even with discards or no named variables.
+            if (!IsRepeatable(pattern.Expression) && model.GetTypeInfo(pattern.Expression).Type is INamedTypeSymbol { IsTupleType: false } once
+                && (IsAssetClass(once) && !IsTileAsset(once) ||
+                    tests > 1 && IsPlainValue(once.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T ? once.TypeArguments[0] : once)))
             {
                 value = new PatternValue { Text = ChainName("value", pattern), Type = once };
                 string kept = Use("ValueNamed", ValueNamedCode) + "(" + Expression(pattern.Expression) + ", out " + TypeName(once, pattern) + " " + value.Text + ")";
@@ -672,7 +674,7 @@ namespace PurrNet.Cheetah.CSharp
             {
                 foreach (var sub in r.PropertyPatternClause.Subpatterns)
                 {
-                    var member = MemberTested(sub, value, id);
+                    var member = MemberTested(sub, value, tests, id);
                     if (member == null)
                         return null;
                     var test = PatternTest(sub.Pattern, member, designations, id);
@@ -704,7 +706,7 @@ namespace PurrNet.Cheetah.CSharp
 
         // The member a property pattern tests: a field of the game's struct, a tuple's element, a vector's part,
         // a list's or a text's length.
-        PatternValue MemberTested(SubpatternSyntax sub, PatternValue value, string id)
+        PatternValue MemberTested(SubpatternSyntax sub, PatternValue value, List<string> tests, string id)
         {
             var named = (ExpressionSyntax)sub.NameColon?.Name ?? (sub as SyntaxNode).ChildNodes().OfType<ExpressionColonSyntax>().FirstOrDefault()?.Expression;
             if (named == null || value.Parts != null)
@@ -738,6 +740,9 @@ namespace PurrNet.Cheetah.CSharp
             var at = value;
             foreach (var part in path)
             {
+                // An extended path requires every intermediate asset to exist. A missing row reads as zero.
+                if (at != value && IsAsset(at.Type))
+                    tests.Add(OperandText(at.Text) + " != default");
                 var symbol = model.GetSymbolInfo(part).Symbol;
                 string text = null;
                 ITypeSymbol type = null;

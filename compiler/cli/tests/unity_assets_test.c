@@ -1051,12 +1051,12 @@ PURR_TEST(unity_simulated_classes_facts_that_cannot_be_used)
 
     char *newer = sys_read_file(PURR_UNITY_SCRATCH "/" UNITY_CSHARP_FOLDER "Game" UNITY_IDENTITIES_SUFFIX, NULL);
     PURR_REQUIRE(newer != NULL && strstr(newer, "\"version\": 1") != NULL);
-    strstr(newer, "\"version\": 1")[strlen("\"version\": ")] = '2';
+    strstr(newer, "\"version\": 1")[strlen("\"version\": ")] = '3';
     thing_project(newer, true);
     free(newer);
     PURR_CHECK(!read_saying(assets, said, sizeof said));
-    PURR_CHECK(says(said, UNITY_CSHARP_FOLDER "Game.identities.json: error: this file is version 2, but this purr "
-                          "reads version 1. Update purr and the project's package so their versions match\n"));
+    PURR_CHECK(says(said, UNITY_CSHARP_FOLDER "Game.identities.json: error: this file is version 3, but this purr "
+                          "reads versions 1 and 2. Update purr and the project's package so their versions match\n"));
 
     thing_project("component Thing { }\n", true);
     PURR_CHECK(!read_saying(assets, said, sizeof said));

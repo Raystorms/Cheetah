@@ -129,10 +129,12 @@ For a mix of asset types, declare an abstract `Card : ScriptableObject` and seal
 inherited serialized fields. Its concrete script determines the type test. A view gets the original project object.
 
 - Keep the whole family in one assembly. Each concrete script needs its own matching file. Use one level of inheritance,
-  non-generic classes and the same `[Dev]` setting throughout. Tile classes keep their separate rules.
-- Use distinct serialized field names across the family. The bake reserves `name` and `purrClass`.
+  non-generic classes and no `[Dev]` on the root or variants. Tile classes keep their separate rules.
+- Use distinct serialized field names across the family. The bake reserves `name` and `purrClass`. A serialized key,
+  including a `[FormerlySerializedAs]` name, must identify a single field in each concrete class.
 - Use non-virtual methods and properties. Virtual dispatch, derived storage types, downcasts and `as` are refused.
-  Row numbers and class tags belong to one build. Keep the Unity package and native `purr` tool on matching revisions.
+  Row numbers and class tags belong to one build. Assemblies with asset families write
+  version 2 of the editor's identity facts. Use a matching native `purr` tool. It also reads version 1.
 :::
 
 :::unreal

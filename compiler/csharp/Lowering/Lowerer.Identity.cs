@@ -1330,7 +1330,9 @@ namespace PurrNet.Cheetah.CSharp
             var shapes = new List<Shape>();
             var enums = new List<INamedTypeSymbol>();
             var json = new StringBuilder();
-            json.Append("{ \"version\": 1, \"assembly\": ").Append(Json(compilation.AssemblyName ?? "")).Append(",\n  \"identities\": [");
+            // Older tools must not bake only the abstract script and silently lose its variants.
+            int version = assetTypes.Any(t => t.IsAbstract) ? 2 : 1;
+            json.Append("{ \"version\": ").Append(version).Append(", \"assembly\": ").Append(Json(compilation.AssemblyName ?? "")).Append(",\n  \"identities\": [");
             bool first = true;
             foreach (var record in identityRecords)
             {

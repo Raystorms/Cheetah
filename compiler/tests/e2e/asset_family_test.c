@@ -16,7 +16,7 @@ PURR_TEST(asset_family_keeps_the_concrete_row)
         const Deck deck = purr_get_Deck(&world, e);
         decks++;
         PURR_CHECK(deck.first == Card_Twin);
-        PURR_CHECK(deck.score == (11 + 5 + 2) + (8 + 6 + 1) + 100 + 1000);
+        PURR_CHECK(deck.score == (11 + 5 + 2) + (8 + 6 + 1) + 100 + 1000 + 2000 + 3000 + 10000);
     }
     PURR_CHECK(decks == 1);
     purr_world_free(&world);

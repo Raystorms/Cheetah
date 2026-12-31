@@ -789,7 +789,7 @@ static bool csharp_says(const project *p, const char *const *words)
 static void action_limits_read(project *p, const json *facts); // unity_actions.inc
 static void action_limits_free(project *p);
 
-// One assembly's simulated classes (UNITY_CSHARP_FOLDER's <assembly>.identities.json, version 1): its shapes and
+// One assembly's simulated classes (UNITY_CSHARP_FOLDER's <assembly>.identities.json, version 2 for asset families): its shapes and
 // enums after the project's, as components.json has them, and each class a component, with its fields Unity serializes
 // that are the simulation's state, a prefab the code makes entities from among them (kind "prefab", with the line
 // that does as "spawned"). A field of the class's own (local, or Unity's alone) stays in Unity's object, and one Unity
@@ -913,8 +913,8 @@ static void read_identities(void *user, const char *path)
         say_error_at(said, 0, 0, "this file has no valid list of simulated classes (JSON \"identities\"). Recompile the "
                      "project's C# in Unity");
         p->failed = true;
-    } else if (version != 1) {
-        say_error_at(said, 0, 0, "this file is version %d, but this purr reads version 1. Update purr and the project's "
+    } else if (version != 1 && version != 2) {
+        say_error_at(said, 0, 0, "this file is version %d, but this purr reads versions 1 and 2. Update purr and the project's "
                      "package so their versions match", version);
         p->failed = true;
     } else {

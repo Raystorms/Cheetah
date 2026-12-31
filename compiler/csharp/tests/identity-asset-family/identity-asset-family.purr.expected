@@ -37,6 +37,9 @@ system Deck_Play(mut Deck deck)
         if (card == deck.first) deck.score += 100;
     }
     if (deck.first.next.purrClass == 1 && deck.first.choices[0] == deck.hand[0]) deck.score += 1000;
+    if (ValueNamed(Deck_Draw(), out Card value) && (value.purrClass == 2 || value.purrClass == 1)) deck.score += 2000;
+    if (deck.first.next.purrClass == 1 && deck.first.next.next != default && deck.first.next.next.cost == 0) deck.score = -1;
+    if (deck.first.purrClass == 2 && deck.first.next != default && deck.first.next.cost == 6) deck.score += 3000;
 }
 
 data Card
@@ -60,6 +63,12 @@ int Spark_Score(Card self)
 int Card_Price(Card self)
 {
     return self.cost + self.bonus;
+}
+
+Card Deck_Draw() given (mut Deck deck)
+{
+    deck.score += 10000;
+    return deck.first.next;
 }
 
 // `x is int k` of a plain value, which always is one: `k` is what it was there.

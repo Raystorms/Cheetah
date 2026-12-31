@@ -1,9 +1,12 @@
 PCS0565 An asset family needs an abstract root derived directly from ScriptableObject. Make `Concrete` that root.
-PCS0565 `Unsealed` must be sealed, non-generic and have the same [Dev] status as `Open`. Use one level of asset inheritance.
+PCS0565 `Unsealed` must be sealed and non-generic. Use one level of asset inheritance.
 PCS0565 `Abstract.Score` needs virtual dispatch. Use non-virtual asset members and branch with `is` instead.
 PCS0565 Rename `Hidden.power`. Serialized field names must be unique across the `Shadow` family, including reserved names `name` and `purrClass`.
 PCS0565 A cast to `Spark` cannot check the asset's class. Use `is Spark item` instead.
 PCS0565 Rename `Tagged.purrClass`. Serialized field names must be unique across the `BadTag` family, including reserved names `name` and `purrClass`.
-PCS0565 `Generic` must be sealed, non-generic and have the same [Dev] status as `Kind`. Use one level of asset inheritance.
+PCS0565 `Generic` must be sealed and non-generic. Use one level of asset inheritance.
 PCS0565 Use a checked pattern for the asset: `if (card is Spark item)`.
 PCS0560 `new Spark` can't create a baked asset. Use a reference set in the Inspector.
+PCS0565 The serialized key `cost` names multiple fields in `Duplicate`. Check inherited fields and [FormerlySerializedAs].
+PCS0565 The serialized key `previous` names multiple fields in `AlsoPrior`. Check inherited fields and [FormerlySerializedAs].
+PCS0565 Remove [Dev] from `DebugCard`. Asset families must be present in every build.

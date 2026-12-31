@@ -1,0 +1,5 @@
+prefab Table
+{
+    offered Transform { localPosition = float3(0, 0, 0) };
+    Deck { first = Card.Twin, cards = [Card.Twin, Card.Twin_2, default], hand = [Card.Twin_2] };
+}

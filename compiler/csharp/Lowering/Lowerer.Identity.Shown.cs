@@ -820,8 +820,9 @@ namespace PurrNet.Cheetah.CSharp
             }
             if (IsAssetClass(named))
             {
+                // A narrowed local still carries the root's row number. Read it back as the concrete class.
                 reader = "Row<" + named.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) + ">";
-                return Qualified(named);
+                return Qualified(AssetRoot(named));
             }
             return null;
         }

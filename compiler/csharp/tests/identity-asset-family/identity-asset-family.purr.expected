@@ -1,0 +1,78 @@
+settings
+{
+    title = "Deck";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+scene Main { }
+
+component Deck
+{
+    Card first;
+    List<Card> cards;
+    List<Card> hand;
+    int score;
+}
+
+command(Card card) Deck_Pick(mut Deck deck, with ownership)
+{
+    deck.first = card;
+    if (deck.first != default && deck.first.effect != default) Spawn(deck.first.effect);
+}
+
+[Tick]
+system Deck_Play(mut Deck deck)
+{
+    deck.score = 0;
+    if (deck.first == default) return;
+    foreach (Card card in deck.cards)
+    {
+        if ((ValueNamed(card, out Card spark) && spark.purrClass == 2))
+        {
+            deck.score += Spark_Score(spark);
+            Send(PurrShown_Game_Card { self = this, line = 2032022786, a0 = spark });
+        }
+        if ((ValueNamed(card, out Card guard) && guard.purrClass == 1)) deck.score += guard.armor + Card_Price(card);
+        if (card == deck.first) deck.score += 100;
+    }
+    if (deck.first.next.purrClass == 1 && deck.first.choices[0] == deck.hand[0]) deck.score += 1000;
+}
+
+data Card
+{
+    string name;
+    int purrClass;
+    int cost = 3;
+    int bonus = 1;
+    Prefab effect;
+    Card next;
+    List<Card> choices;
+    int armor;
+    int damage;
+}
+
+int Spark_Score(Card self)
+{
+    return self.damage + Card_Price(self);
+}
+
+int Card_Price(Card self)
+{
+    return self.cost + self.bonus;
+}
+
+// `x is int k` of a plain value, which always is one: `k` is what it was there.
+bool ValueNamed<T>(T value, out T named)
+{
+    named = value;
+    return true;
+}
+
+[Shown]
+event PurrShown_Game_Card
+{
+    Entity self;
+    int line;
+    Card a0;
+}

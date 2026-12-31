@@ -1,0 +1,4 @@
+event(EarlySpawned) Fill(with Main)
+{
+    Spawn(Table);
+}

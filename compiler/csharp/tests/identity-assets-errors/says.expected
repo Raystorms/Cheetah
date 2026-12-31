@@ -14,5 +14,5 @@ PCS0561 `Resources.Load` isn't available in simulated code. Use a field set in t
 PCS0562 `Resources.LoadAll` isn't available in simulated code. Use a list set in the Inspector: `public List<Recipe> recipes;`
 PCS0563 `Instantiate` can't copy an asset in simulated code. Copy the values you change into a struct: `public struct RecipeState { ... }`.
 
-# One derived from another: a row is of one class
-PCS0565 `Spell` derives from `Card`, and simulated code doesn't support asset classes that inherit from each other. Give each kind of asset its own class that derives directly from ScriptableObject.
+# Concrete storage would lose the family type check
+PCS0565 `Spell` is a derived asset. Store `Card` references and test them with `is Spell`.

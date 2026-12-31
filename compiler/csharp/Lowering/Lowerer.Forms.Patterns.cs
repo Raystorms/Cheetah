@@ -408,6 +408,8 @@ namespace PurrNet.Cheetah.CSharp
                 return null;
             if (own is INamedTypeSymbol n && n.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T && Same(n.TypeArguments[0], type))
                 return MaybeOf(asked.Left) is Maybe maybe ? maybe.There ?? "true" : OperandText(Expression(asked.Left)) + " != null";
+            if (IsAssetClass(own) && IsAssetClass(type) && !IsTileAsset(own))
+                return AssetTest(Expression(asked.Left), own, type);
             if (!IsPlainValue(own) || !Same(own, type))
                 return null;
             return IsRepeatable(asked.Left) ? "true" : Use("ValueNamed", ValueNamedCode) + "(" + Expression(asked.Left) + ", out _)";
@@ -574,6 +576,8 @@ namespace PurrNet.Cheetah.CSharp
                 return "true";
             if (value.Parts == null && IsTileAsset(value.Type) && IsTileAsset(type)) // (Unity.Tilemaps)
                 return IsTiles(value.Text, type);
+            if (value.Parts == null && AssetTest(value.Text, value.Type, type) is string asset)
+                return asset;
             if (value.Parts == null && IsAsset(type) && Same(type, value.Type))
                 return OperandText(value.Text) + " != default";
             if (Same(type, value.Type))

@@ -202,6 +202,9 @@ namespace PurrNet.Cheetah.CSharp
                 // `Rare is PackedScene`: whether there is one (Godot.Prefabs)
                 case BinaryExpressionSyntax b when IsGodotHost && b.IsKind(SyntaxKind.IsExpression) && IsPrefabValue(b.Left, model) && IsGodotPackedScene(model.GetTypeInfo(b.Right).Type):
                     return PrefabSide(b.Left, null) + " != default";
+                case BinaryExpressionSyntax b when b.IsKind(SyntaxKind.AsExpression) && model.GetTypeInfo(b.Right).Type is INamedTypeSymbol leaf
+                    && IsAssetClass(leaf) && IsAssetClass(leaf.BaseType) && !IsTileAsset(leaf):
+                    return RefuseAt(b, "PCS0565", $"Use a checked pattern for the asset: `if ({b.Left} is {leaf.Name} item)`.");
                 // Between classes, one under the other (Identity.Inherit)
                 case BinaryExpressionSyntax b when (b.IsKind(SyntaxKind.AsExpression) || b.IsKind(SyntaxKind.IsExpression)) && (LinkAs(b) ?? TileAs(b) ?? GodotShapeTest(b) ?? GodotShapeOf(b) ?? InterfaceAs(b) ?? InheritedAs(b) ?? GodotIsType(b) ?? GodotAsType(b)) is string classed:
                     return classed; // ...and to and from an interface (Identity.Interfaces) or Godot entity type test
@@ -1118,6 +1121,8 @@ namespace PurrNet.Cheetah.CSharp
                         RefuseAt(set.Left, "PCS0510", NotMade(field.Name, field));
                 }
             }
+            if (IsAssetClass(type) && !IsTileAsset(type))
+                return RefuseAt(creation, "PCS0560", $"`new {type.Name}` can't create a baked asset. Use a reference set in the Inspector.");
             if (IsShared(type))
                 return NewCollection(creation, type, args);
             if (IsUnity(type) && type.Name == "GameObject")
@@ -1269,6 +1274,8 @@ namespace PurrNet.Cheetah.CSharp
         {
             var to = model.GetTypeInfo(cast.Type).Type;
             var from = model.GetTypeInfo(cast.Expression).Type;
+            if (to is INamedTypeSymbol leaf && IsAssetClass(leaf) && IsAssetClass(leaf.BaseType) && !IsTileAsset(leaf))
+                return RefuseAt(cast, "PCS0565", $"A cast to `{leaf.Name}` cannot check the asset's class. Use `is {leaf.Name} item` instead.");
             // `(int?)age`: a value where one may be missing, which is the value (Lowerer.Maybe.cs)
             if (IsNullable(to) && from != null)
             {
@@ -1407,6 +1414,8 @@ namespace PurrNet.Cheetah.CSharp
                 return shaped;
             if (GodotIsPattern(pattern) is string godotPat)
                 return godotPat;
+            if (AssetPattern(pattern) is string asset)
+                return asset;
             if (TilePattern(pattern) is string tile) // `map.GetTile(cell) is OreTile ore` (Unity.Tilemaps)
                 return tile;
             if ((InterfacePattern(pattern) ?? InheritedPattern(pattern)) is string classed)

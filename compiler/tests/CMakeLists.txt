@@ -938,6 +938,12 @@ endforeach()
 purr_e2e_test(identity_assets_run SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_assets_run/game.purr"
     "${CMAKE_CURRENT_BINARY_DIR}/identity_assets_run/rows.tprefab" "${CMAKE_CURRENT_BINARY_DIR}/identity_assets_run/objects.tprefab"
     e2e/identity_assets_run_scene.purr)
+
+# The same rows unity_data_asset_family holds the YAML bake to, run through the lowered C#.
+set(card_game "${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-asset-family")
+configure_file("${card_game}/identity-asset-family.purr.expected" "${CMAKE_CURRENT_BINARY_DIR}/asset_family/game.purr" COPYONLY)
+purr_e2e_test(asset_family SOURCES "${CMAKE_CURRENT_BINARY_DIR}/asset_family/game.purr"
+    "${card_game}/rows.tprefab" "${card_game}/objects.tprefab" "${card_game}/scene.purr")
 # Unity's AnimationCurve and Gradient: what
 # compiler/csharp/tests/identity-curves lowers to, with its rows.tprefab and objects.tprefab for what Unity's bake writes
 foreach(file identity-curves.purr.expected rows.tprefab objects.tprefab)

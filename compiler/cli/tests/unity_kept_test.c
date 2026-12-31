@@ -258,6 +258,7 @@ static const change changes[] = {
     {"C# that no longer asks a NavMesh", CSHARP "Walks.identities.json", "\"navigation\"", "\"navigated\"", NULL, false, false},
     {"the physics settings", "project/ProjectSettings/DynamicsManager.asset", "y: -20,", "y: -2,", NULL, false, false},
     {"the match's settings", "project/" UNITY_MATCH_PATH, "maxPlayers: 8", "maxPlayers: 9", NULL, false, false},
+    {"excluded roots", "project/ProjectSettings/PurrExcludedRoots.json", NULL, "[\"Assets/Fixture/Yard.unity\"]", NULL, false, false},
     {"the build's scenes", "project/ProjectSettings/EditorBuildSettings.asset", NULL, "%YAML 1.1\n--- !u!1045 &1\nEditorBuildSettings:\n  m_Scenes: []\n", NULL, false, false},
     // ...and what purr has of the game and its packages
     {"the components' list", "project/" UNITY_COMPONENTS_FILE, "\n", "\n ", NULL, false, false},

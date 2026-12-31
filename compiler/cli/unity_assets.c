@@ -109,6 +109,8 @@ static void putf(text *t, const char *format, ...)
 // ---------------------------------------------------------------------------
 // Assets by GUID, from their .meta files
 
+#define EXCLUDED_ROOTS "ProjectSettings/PurrExcludedRoots.json"
+
 typedef struct asset {
     char guid[33];
     char *path;  // Absolute
@@ -124,6 +126,7 @@ typedef struct asset {
     struct node **kept; // Its objects, as its next instance has them before it changes any (unity_sources.inc)
     int kept_count, kept_below; // ...and how many files down it goes
     bool instanced;
+    bool excluded_root; // Still available to expand inside another prefab or scene
     char **root_has;
     int root_has_count;
     int64_t *root_ids;
@@ -4631,6 +4634,9 @@ static bool put_prefab(emitter *e, const node *n, const owned *o, const map_shap
         say_error_at(e->file->local, 0, 0,
                      "%s's %s is set to %s, which isn't a prefab, %s. Set it to a prefab whose root has a "
                      "simulated class", object, field.s, named->local, makes.s);
+    } else if (named->excluded_root) {
+        say_error_at(e->file->local, 0, 0, "%s's %s needs the prefab %s. Remove it from " EXCLUDED_ROOTS,
+                     object, field.s, named->local);
     } else if (!relevant(e->p, named)) {
         say_error_at(e->file->local, 0, 0,
                      "%s's %s is set to the prefab %s, which has no simulated class, %s. Add one to the "
@@ -6211,6 +6217,53 @@ static build_scenes read_build_scenes(project *p)
     return b;
 }
 
+// A project can keep sample content outside the match. Suppress only its independent roots. The same
+// files still participate in asset lookup and instance expansion when another root needs them.
+static void read_excluded_roots(project *p, const build_scenes *builds)
+{
+    text path = {0};
+    put(&path, p->assets, p->project_length);
+    puts_(&path, EXCLUDED_ROOTS);
+    size_t size = 0;
+    char *body = disk_read(path.s, &size);
+    const bool missing = !body && !disk_exists(path.s);
+    free(path.s);
+    if (missing) return;
+    const json *list = body ? json_parse(body, size) : NULL;
+    if (!list || list->kind != JSON_ARRAY) {
+        say_error_at(EXCLUDED_ROOTS, 0, 0, "expected a JSON array of scene and prefab paths under Assets/");
+        p->failed = true;
+    } else {
+        const asset_group *group = &p->groups[META_BAKE];
+        for (int i = 0; i < list->count; i++) {
+            const char *name = json_str(list->items[i]);
+            asset *a = NULL;
+            if (name && (ends_with(name, ".prefab") || ends_with(name, ".unity"))) {
+                for (int j = 0; j < group->count; j++) {
+                    if (strcmp(group->items[j].local, name) == 0) {
+                        a = &group->items[j];
+                        break;
+                    }
+                }
+            }
+            if (!a) {
+                say_error_at(EXCLUDED_ROOTS, 0, 0, "entry %d must name an existing scene or prefab under Assets/ (%s)",
+                             i + 1, name ? name : "expected a path");
+                p->failed = true;
+                continue;
+            }
+            a->excluded_root = true;
+            for (int b = 0; b < builds->count; b++) {
+                if (strcmp(a->guid, builds->guids[b]) != 0) continue;
+                say_error_at(EXCLUDED_ROOTS, 0, 0, "%s is enabled in Build Settings. Remove it from the exclusions", name);
+                p->failed = true;
+            }
+        }
+    }
+    if (list) json_release();
+    free(body);
+}
+
 // Whether the game's lowered C# loads a scene (SceneManager.LoadScene and the like), or
 // reads which the match has: only then are Build Settings' scenes without simulated objects the match's too, and the
 // loads' code declared. It reads what the match's scenes are (GetActiveScene().name, sceneCount,
@@ -6535,7 +6588,7 @@ static const char *const stamped_extensions[] = {".prefab", ".unity", ".meta", "
 // (unity_match.inc). Not the game's components as Unity has them, which their YAML is read by: a build writes those, and
 // reads what the .purr files say of them (build.c, find_components)
 static const char *const stamped_files[] = {"ProjectSettings/EditorBuildSettings.asset", "ProjectSettings/DynamicsManager.asset",
-    "ProjectSettings/Physics2DSettings.asset", "ProjectSettings/InputManager.asset", "ProjectSettings/NavMeshAreas.asset", UNITY_MATCH_PATH};
+    "ProjectSettings/Physics2DSettings.asset", "ProjectSettings/InputManager.asset", "ProjectSettings/NavMeshAreas.asset", UNITY_MATCH_PATH, EXCLUDED_ROOTS};
 #define STAMPED_FILES ((int)(sizeof stamped_files / sizeof stamped_files[0]))
 
 void unity_assets_say_reads(const char *assets)
@@ -6747,6 +6800,7 @@ static bool bake_assets(const project *of, const unity_package *packages, const 
     unity_scene *scenes = NULL;
     int scene_count = 0, scene_capacity = 0;
     build_scenes builds = read_build_scenes(&p);
+    read_excluded_roots(&p, &builds);
     const char *first_guid = builds.count ? builds.guids[0] : "";
     const bool loads = csharp_loads_scenes(&p);
     const char *first = NULL;
@@ -6766,6 +6820,7 @@ static bool bake_assets(const project *of, const unity_package *packages, const 
         if (!scene && !ends_with(a->path, ".prefab")) continue;
         say_progress("reading Unity scenes and prefabs", NULL, scanned++, p.named_count, NULL);
         ahead_at(&p, i);
+        if (a->excluded_root) continue;
         char *prefetched = NULL;
         if (!asset_contains(&p, a, false, &prefetched)) {
             free(prefetched);

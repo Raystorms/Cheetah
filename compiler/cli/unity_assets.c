@@ -126,7 +126,7 @@ typedef struct asset {
     struct node **kept; // Its objects, as its next instance has them before it changes any (unity_sources.inc)
     int kept_count, kept_below; // ...and how many files down it goes
     bool instanced;
-    bool excluded_root; // Still available to expand inside another prefab or scene
+    bool excluded_root; // Retain the GUID so a reference from a baked asset can be diagnosed
     char **root_has;
     int root_has_count;
     int64_t *root_ids;
@@ -3705,6 +3705,14 @@ static bool expand_with_body(project *p, asset *file, const int depth, char *pre
             p->failed = true;
             continue;
         }
+        // Components, colliders and Inspector listeners are validated in the prefab's own bake.
+        // An instance cannot safely stand in for that validation.
+        if (source->excluded_root && !p->quiet) {
+            say_error_at(file->local, 0, 0, "this has an instance of %s. Remove that prefab from " EXCLUDED_ROOTS,
+                         source->local);
+            p->failed = true;
+            continue;
+        }
         // A model's instance, expanded from the editor's export of its objects where it adds to them (unity_models.inc)
         if (is_model(source) && !model_expanded(p, file, f, source, d->body)) continue;
         node **inner;
@@ -6170,6 +6178,7 @@ typedef struct unity_scene {
 typedef struct build_scenes {
     char (*guids)[33];
     int count;
+    bool uncertain; // A settings file exists but its enabled scenes could not be determined
 } build_scenes;
 
 // The scenes Build Settings has on, as ProjectSettings/EditorBuildSettings.asset says, in order: the first is the one a
@@ -6183,6 +6192,7 @@ static build_scenes read_build_scenes(project *p)
     strcpy(dir + p->project_length, "ProjectSettings/EditorBuildSettings.asset");
     size_t size = 0;
     char *body = disk_read(dir, &size);
+    b.uncertain = body || disk_exists(dir);
     free(dir);
     yaml_file f;
     if (!body || !yaml_read(body, &f)) {
@@ -6192,12 +6202,17 @@ static build_scenes read_build_scenes(project *p)
     free(body);
     for (int d = 0; d < f.count && !b.count; d++) {
         const yaml_node *scenes = yaml_get(f.documents[d].body, "m_Scenes");
-        for (int i = 0; scenes && scenes->kind == YAML_SEQ && i < scenes->count; i++) {
+        if (!scenes || scenes->kind != YAML_SEQ) continue;
+        b.uncertain = f.count != 1;
+        for (int i = 0; i < scenes->count; i++) {
+            const char *enabled = yaml_text(scenes->items[i], "enabled", "");
+            if (strcmp(enabled, "0") && strcmp(enabled, "1")) b.uncertain = true;
             if (yaml_number(scenes->items[i], "enabled", 0) == 0) continue;
             // The editor recognizes the opening scene by path, but Begin loads it by GUID. Recreating
             // the scene can leave the old GUID in the list even after assigning the same path again.
             const char *path = yaml_text(scenes->items[i], "path", "");
             const char *guid = yaml_text(scenes->items[i], "guid", "");
+            if (!*path || strlen(guid) != 32) b.uncertain = true;
             for (int j = 0; j < p->groups[META_BAKE].count; j++) {
                 const asset *a = &p->groups[META_BAKE].items[j];
                 if (strcmp(a->local, path) != 0) continue;
@@ -6217,8 +6232,7 @@ static build_scenes read_build_scenes(project *p)
     return b;
 }
 
-// A project can keep sample content outside the match. Suppress only its independent roots. The same
-// files still participate in asset lookup and instance expansion when another root needs them.
+// A project may exclude sample content. Keep the metadata indexed so included assets that need it fail the bake.
 static void read_excluded_roots(project *p, const build_scenes *builds)
 {
     text path = {0};
@@ -6253,6 +6267,13 @@ static void read_excluded_roots(project *p, const build_scenes *builds)
                 continue;
             }
             a->excluded_root = true;
+            if (!ends_with(name, ".unity")) continue;
+            if (builds->uncertain) {
+                say_error_at(EXCLUDED_ROOTS, 0, 0, "cannot exclude %s because the scene list in "
+                             "ProjectSettings/EditorBuildSettings.asset could not be read", name);
+                p->failed = true;
+                continue;
+            }
             for (int b = 0; b < builds->count; b++) {
                 if (strcmp(a->guid, builds->guids[b]) != 0) continue;
                 say_error_at(EXCLUDED_ROOTS, 0, 0, "%s is enabled in Build Settings. Remove it from the exclusions", name);

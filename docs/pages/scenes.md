@@ -46,9 +46,10 @@ To leave a sample out of the match, create `ProjectSettings/PurrExcludedRoots.js
 ```
 
 Use exact, case-sensitive paths with forward slashes. Each entry must name an existing scene or prefab.
-Remove an entry when you move or delete the file. The bake rejects enabled build scenes and prefabs that a
-simulated field needs to instantiate. A prefab listed here still expands inside other scenes and prefabs.
-An error in that instance still fails the bake.
+Update the list when you move or delete a file. The bake rejects exclusions for enabled build scenes,
+prefabs instantiated by simulated fields, and prefabs nested inside a scene or prefab being baked.
+Those prefabs need their own bake to validate their components, collision geometry and Inspector events.
+If the build scene list exists but cannot be read, fix it before excluding any scenes.
 
 ## A menu before the match
 

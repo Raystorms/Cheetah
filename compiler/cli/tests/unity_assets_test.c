@@ -653,19 +653,26 @@ PURR_TEST(unity_excludes_only_independent_roots)
     PURR_CHECK(!read_saying(assets, said, sizeof said));
     PURR_CHECK(strstr(said, "entry 1") && strstr(said, "entry 2") && strstr(said, "enabled in Build Settings"));
 
+    // Even an otherwise valid instance needs the source prefab's own validation.
     write_text(settings, "[\"Assets/Fixture/Holder.prefab\"]");
-    unity_sources s;
-    PURR_REQUIRE(unity_assets_read(assets, NULL, 0, &s));
-    PURR_CHECK(!text_of(&s, "Assets/Fixture/Holder.prefab"));
-    const char *level = text_of(&s, "Assets/Fixture/Level.unity");
-    PURR_CHECK(level && strstr(level, "Holder/Variant"));
-    unity_sources_free(&s);
+    PURR_CHECK(!read_saying(assets, said, sizeof said));
+    PURR_CHECK(strstr(said, "Level.unity") && strstr(said, "instance of Assets/Fixture/Holder.prefab"));
+    write_text(settings, "[\"Assets/Fixture/Variant.prefab\"]");
+    PURR_CHECK(!read_saying(assets, said, sizeof said));
+    PURR_CHECK(strstr(said, "Holder.prefab") && strstr(said, "instance of Assets/Fixture/Variant.prefab"));
 
-    // A broken instance inside the excluded prefab still matters until its containing scene is excluded too.
-    PURR_REQUIRE(sys_remove(PURR_UNITY_SCRATCH "_roots/Assets/Fixture/Variant.prefab.meta"));
-    PURR_CHECK(!read_saying(assets, said, sizeof said) && strstr(said, "instance of a prefab"));
-    PURR_REQUIRE(sys_remove(PURR_UNITY_SCRATCH "_roots/ProjectSettings/EditorBuildSettings.asset"));
+    const char *builds = PURR_UNITY_SCRATCH "_roots/ProjectSettings/EditorBuildSettings.asset";
     write_text(settings, "[\"Assets/Fixture/Level.unity\", \"Assets/Fixture/Holder.prefab\"]");
+    write_text(builds, "\xef\xbb\xbf%YAML 1.1\n--- !u!1045 &1\nEditorBuildSettings:\n  m_Scenes:\n"
+                       "  - enabled: 1\n    path: Assets/Fixture/Level.unity\n    guid: 7c0ecc96d1770dd498548e0f4150889b\n");
+    PURR_CHECK(!read_saying(assets, said, sizeof said) && strstr(said, "scene list"));
+    write_text(builds, "%YAML 1.1\n--- !u!1045 &1\nEditorBuildSettings:\n  m_Scenes: unknown\n");
+    PURR_CHECK(!read_saying(assets, said, sizeof said) && strstr(said, "scene list"));
+    write_text(builds, "%YAML 1.1\n--- !u!1045 &1\nEditorBuildSettings:\n  m_Scenes: []\n");
+    PURR_CHECK(read_saying(assets, said, sizeof said));
+    PURR_REQUIRE(sys_remove(builds));
+    PURR_REQUIRE(sys_remove(PURR_UNITY_SCRATCH "_roots/Assets/Fixture/Variant.prefab.meta"));
+    unity_sources s;
     PURR_REQUIRE(unity_assets_read(assets, NULL, 0, &s));
     PURR_CHECK(!text_of(&s, "Assets/Fixture/Level.unity") && text_of(&s, "Assets/Fixture/Thing.prefab"));
     unity_sources_free(&s);

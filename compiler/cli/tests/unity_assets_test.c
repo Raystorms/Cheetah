@@ -630,6 +630,64 @@ static bool says(const char *said, const char *expected)
     return false;
 }
 
+PURR_TEST(unity_excludes_only_independent_roots)
+{
+    const char *root = PURR_UNITY_SCRATCH "_roots";
+    const char *assets = PURR_UNITY_SCRATCH "_roots/Assets";
+    const char *settings = PURR_UNITY_SCRATCH "_roots/ProjectSettings/PurrExcludedRoots.json";
+    sys_remove_tree(root);
+    copy_tree(PURR_UNITY_FIXTURE "/..", root);
+    char said[2048];
+    const char *untitled = PURR_UNITY_SCRATCH "_roots/" UNITY_UNSAVED_FOLDER UNITY_UNTITLED_SCENE;
+    PURR_REQUIRE(sys_mkdirs(PURR_UNITY_SCRATCH "_roots/" UNITY_UNSAVED_FOLDER));
+    write_text(untitled, "%YAML 1.1\n");
+    write_text(PURR_UNITY_SCRATCH "_roots/Assets/Gone.prefab.meta", "fileFormatVersion: 2\nguid: 7e57000000000000000000000000beef\n");
+    write_text(settings, "[\"Untitled.unity\", \"Assets/Gone.prefab\"]");
+    PURR_CHECK(!read_saying(assets, said, sizeof said));
+    PURR_CHECK(strstr(said, "entry 1") && strstr(said, "entry 2"));
+    PURR_REQUIRE(sys_remove(untitled));
+    PURR_REQUIRE(sys_remove(PURR_UNITY_SCRATCH "_roots/Assets/Gone.prefab.meta"));
+    write_text(settings, "{");
+    PURR_CHECK(!read_saying(assets, said, sizeof said) && strstr(said, "expected a JSON array"));
+    write_text(settings, "[null, \"Assets/Fixture/*.prefab\", \"Assets/Fixture/Level.unity\"]");
+    PURR_CHECK(!read_saying(assets, said, sizeof said));
+    PURR_CHECK(strstr(said, "entry 1") && strstr(said, "entry 2") && strstr(said, "enabled in Build Settings"));
+
+    // Even an otherwise valid instance needs the source prefab's own validation.
+    write_text(settings, "[\"Assets/Fixture/Holder.prefab\"]");
+    PURR_CHECK(!read_saying(assets, said, sizeof said));
+    PURR_CHECK(strstr(said, "Level.unity") && strstr(said, "instance of Assets/Fixture/Holder.prefab"));
+    write_text(settings, "[\"Assets/Fixture/Variant.prefab\"]");
+    PURR_CHECK(!read_saying(assets, said, sizeof said));
+    PURR_CHECK(strstr(said, "Holder.prefab") && strstr(said, "instance of Assets/Fixture/Variant.prefab"));
+
+    const char *builds = PURR_UNITY_SCRATCH "_roots/ProjectSettings/EditorBuildSettings.asset";
+    write_text(settings, "[\"Assets/Fixture/Level.unity\", \"Assets/Fixture/Holder.prefab\"]");
+    write_text(builds, "\xef\xbb\xbf%YAML 1.1\n--- !u!1045 &1\nEditorBuildSettings:\n  m_Scenes:\n"
+                       "  - enabled: 1\n    path: Assets/Fixture/Level.unity\n    guid: 7c0ecc96d1770dd498548e0f4150889b\n");
+    PURR_CHECK(!read_saying(assets, said, sizeof said) && strstr(said, "scene list"));
+    write_text(builds, "%YAML 1.1\n--- !u!1045 &1\nEditorBuildSettings:\n  m_Scenes: unknown\n");
+    PURR_CHECK(!read_saying(assets, said, sizeof said) && strstr(said, "scene list"));
+    write_text(builds, "%YAML 1.1\n--- !u!1045 &1\nEditorBuildSettings:\n  m_Scenes: [\n");
+    PURR_CHECK(!read_saying(assets, said, sizeof said) && strstr(said, "scene list"));
+    write_text(builds, "%YAML 1.1\n--- !u!1045 &1\nEditorBuildSettings:\n  m_Scenes:\n"
+                       "  - enabled: 0\n    path: Assets/Fixture/Off.unity\n    guid: 00000000000000000000000000000001\n"
+                       "<<<<<<< HEAD\n=======\n  - enabled: 1\n    path: Assets/Fixture/Level.unity\n"
+                       "    guid: 7c0ecc96d1770dd498548e0f4150889b\n>>>>>>> incoming\n");
+    PURR_CHECK(!read_saying(assets, said, sizeof said) && strstr(said, "scene list"));
+    write_text(builds, "%YAML 1.1\n--- !u!1045 &1\nEditorBuildSettings:\n  m_Scenes: []\n");
+    PURR_CHECK(read_saying(assets, said, sizeof said));
+    PURR_REQUIRE(sys_remove(builds));
+    PURR_REQUIRE(sys_remove(PURR_UNITY_SCRATCH "_roots/Assets/Fixture/Variant.prefab.meta"));
+    unity_sources s;
+    PURR_REQUIRE(unity_assets_read(assets, NULL, 0, &s));
+    PURR_CHECK(!text_of(&s, "Assets/Fixture/Level.unity") && text_of(&s, "Assets/Fixture/Thing.prefab"));
+    unity_sources_free(&s);
+    PURR_REQUIRE(sys_remove(settings));
+    PURR_CHECK(!read_saying(assets, said, sizeof said) && strstr(said, "instance of a prefab"));
+    sys_remove_tree(root);
+}
+
 PURR_TEST(unity_scene_recreated_at_build_path)
 {
     const char *root = PURR_UNITY_SCRATCH "_recreated";
@@ -3685,6 +3743,17 @@ PURR_TEST(unity_simulated_class_prefab_field_is_the_prefabs_name)
         "shotPrefab = UnityEngine.Prefabs.Enemies.Wolf, waves = [UnityEngine.Prefabs.Enemies.Wolf, default], "
         "wave = Wave { what = UnityEngine.Prefabs.Enemies.Wolf, count = 3 }, target = Nest.Egg };\n"));
     unity_sources_free(&s);
+    sys_remove_tree(PURR_UNITY_SCRATCH);
+}
+
+PURR_TEST(unity_cannot_exclude_a_spawn_target)
+{
+    spawner_project("  enemyPrefab: " TO(102, GUID_WOLF) "\n", NULL);
+    sys_mkdirs(PURR_UNITY_SCRATCH "/ProjectSettings");
+    write_text(PURR_UNITY_SCRATCH "/ProjectSettings/PurrExcludedRoots.json", "[\"Assets/Enemies/Wolf.prefab\"]");
+    char said[2048];
+    PURR_CHECK(!read_saying(PURR_UNITY_SCRATCH "/Assets", said, sizeof said));
+    PURR_CHECK(strstr(said, "needs the prefab Assets/Enemies/Wolf.prefab") && strstr(said, "PurrExcludedRoots.json"));
     sys_remove_tree(PURR_UNITY_SCRATCH);
 }
 

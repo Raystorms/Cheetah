@@ -36,6 +36,21 @@ Which those are:
   with a list of its own must have the same scenes in the same order (it may stop sooner, for a demo). Anything else is
   an error at Play and stops a player build.
 
+## Excluding sample scenes and prefabs
+
+By default the bake scans every scene and prefab in Assets, including vendor samples outside Build Settings.
+To leave a sample out of the match, create `ProjectSettings/PurrExcludedRoots.json` and commit it with the project.
+
+```json
+["Assets/Samples/Showroom.unity", "Assets/Samples/Demo.prefab"]
+```
+
+Use exact, case-sensitive paths with forward slashes. Each entry must name an existing scene or prefab.
+Update the list when you move or delete a file. The bake rejects exclusions for enabled build scenes,
+prefabs instantiated by simulated fields, and prefabs nested inside a scene or prefab being baked.
+Those prefabs need their own bake to validate their components, collision geometry and Inspector events.
+If the build scene list exists but cannot be read, fix it before excluding any scenes.
+
 ## A menu before the match
 
 A game can open in a menu, a scene with no simulated objects. To play alone, start a match and load a level as in any Unity

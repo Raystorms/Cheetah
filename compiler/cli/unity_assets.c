@@ -109,6 +109,8 @@ static void putf(text *t, const char *format, ...)
 // ---------------------------------------------------------------------------
 // Assets by GUID, from their .meta files
 
+#define EXCLUDED_ROOTS "ProjectSettings/PurrExcludedRoots.json"
+
 typedef struct asset {
     char guid[33];
     char *path;  // Absolute
@@ -124,6 +126,7 @@ typedef struct asset {
     struct node **kept; // Its objects, as its next instance has them before it changes any (unity_sources.inc)
     int kept_count, kept_below; // ...and how many files down it goes
     bool instanced;
+    bool excluded_root; // Retain the GUID so a reference from a baked asset can be diagnosed
     char **root_has;
     int root_has_count;
     int64_t *root_ids;
@@ -3702,6 +3705,14 @@ static bool expand_with_body(project *p, asset *file, const int depth, char *pre
             p->failed = true;
             continue;
         }
+        // Components, colliders and Inspector listeners are validated in the prefab's own bake.
+        // An instance cannot safely stand in for that validation.
+        if (source->excluded_root && !p->quiet) {
+            say_error_at(file->local, 0, 0, "this has an instance of %s. Remove that prefab from " EXCLUDED_ROOTS,
+                         source->local);
+            p->failed = true;
+            continue;
+        }
         // A model's instance, expanded from the editor's export of its objects where it adds to them (unity_models.inc)
         if (is_model(source) && !model_expanded(p, file, f, source, d->body)) continue;
         node **inner;
@@ -4631,6 +4642,9 @@ static bool put_prefab(emitter *e, const node *n, const owned *o, const map_shap
         say_error_at(e->file->local, 0, 0,
                      "%s's %s is set to %s, which isn't a prefab, %s. Set it to a prefab whose root has a "
                      "simulated class", object, field.s, named->local, makes.s);
+    } else if (named->excluded_root) {
+        say_error_at(e->file->local, 0, 0, "%s's %s needs the prefab %s. Remove it from " EXCLUDED_ROOTS,
+                     object, field.s, named->local);
     } else if (!relevant(e->p, named)) {
         say_error_at(e->file->local, 0, 0,
                      "%s's %s is set to the prefab %s, which has no simulated class, %s. Add one to the "
@@ -6164,7 +6178,28 @@ typedef struct unity_scene {
 typedef struct build_scenes {
     char (*guids)[33];
     int count;
+    bool uncertain; // A settings file exists but its enabled scenes could not be determined
 } build_scenes;
+
+// The YAML reader tolerates partial input. Before allowing scene exclusions, cross-check Unity's
+// list header and item count against the file so a truncated or conflicted list cannot appear empty.
+static bool complete_scene_list(const char *body, const yaml_node *scenes)
+{
+    if (strstr(body, "<<<<<<<") || strstr(body, "=======") || strstr(body, ">>>>>>>")) return false;
+    const char *header = strstr(body, "\n  m_Scenes:");
+    if (!header || strstr(header + 1, "\n  m_Scenes:")) return false;
+    const char *value = header + strlen("\n  m_Scenes:");
+    value += strspn(value, " \t");
+    if (!scenes->count) {
+        if (strncmp(value, "[]", 2) != 0) return false;
+        value += 2;
+    }
+    value += strspn(value, " \t\r");
+    if (*value && *value != '\n') return false;
+    int items = 0;
+    for (const char *at = value; (at = strstr(at, "- enabled:")); at += strlen("- enabled:")) items++;
+    return items == scenes->count;
+}
 
 // The scenes Build Settings has on, as ProjectSettings/EditorBuildSettings.asset says, in order: the first is the one a
 // player starts with, and each one's place is its buildIndex.
@@ -6177,21 +6212,26 @@ static build_scenes read_build_scenes(project *p)
     strcpy(dir + p->project_length, "ProjectSettings/EditorBuildSettings.asset");
     size_t size = 0;
     char *body = disk_read(dir, &size);
+    b.uncertain = body || disk_exists(dir);
     free(dir);
     yaml_file f;
     if (!body || !yaml_read(body, &f)) {
         free(body);
         return b;
     }
-    free(body);
     for (int d = 0; d < f.count && !b.count; d++) {
         const yaml_node *scenes = yaml_get(f.documents[d].body, "m_Scenes");
-        for (int i = 0; scenes && scenes->kind == YAML_SEQ && i < scenes->count; i++) {
-            if (yaml_number(scenes->items[i], "enabled", 0) == 0) continue;
+        if (!scenes || scenes->kind != YAML_SEQ) continue;
+        b.uncertain = f.count != 1 || f.documents[d].class_id != 1045 || !complete_scene_list(body, scenes);
+        for (int i = 0; i < scenes->count; i++) {
+            const char *enabled = yaml_text(scenes->items[i], "enabled", "");
+            if (scenes->items[i]->count != 3 || (strcmp(enabled, "0") && strcmp(enabled, "1"))) b.uncertain = true;
             // The editor recognizes the opening scene by path, but Begin loads it by GUID. Recreating
             // the scene can leave the old GUID in the list even after assigning the same path again.
             const char *path = yaml_text(scenes->items[i], "path", "");
             const char *guid = yaml_text(scenes->items[i], "guid", "");
+            if (!*path || strlen(guid) != 32 || strspn(guid, "0123456789abcdef") != 32) b.uncertain = true;
+            if (yaml_number(scenes->items[i], "enabled", 0) == 0) continue;
             for (int j = 0; j < p->groups[META_BAKE].count; j++) {
                 const asset *a = &p->groups[META_BAKE].items[j];
                 if (strcmp(a->local, path) != 0) continue;
@@ -6207,8 +6247,62 @@ static build_scenes read_build_scenes(project *p)
             snprintf(b.guids[b.count++], 33, "%s", guid);
         }
     }
+    free(body);
     yaml_free(&f);
     return b;
+}
+
+// A project may exclude sample content. Keep the metadata indexed so included assets that need it fail the bake.
+static void read_excluded_roots(project *p, const build_scenes *builds)
+{
+    text path = {0};
+    put(&path, p->assets, p->project_length);
+    puts_(&path, EXCLUDED_ROOTS);
+    size_t size = 0;
+    char *body = disk_read(path.s, &size);
+    const bool missing = !body && !disk_exists(path.s);
+    free(path.s);
+    if (missing) return;
+    const json *list = body ? json_parse(body, size) : NULL;
+    if (!list || list->kind != JSON_ARRAY) {
+        say_error_at(EXCLUDED_ROOTS, 0, 0, "expected a JSON array of scene and prefab paths under Assets/");
+        p->failed = true;
+    } else {
+        const asset_group *group = &p->groups[META_BAKE];
+        for (int i = 0; i < list->count; i++) {
+            const char *name = json_str(list->items[i]);
+            asset *a = NULL;
+            if (name && strncmp(name, "Assets/", 7) == 0 && (ends_with(name, ".prefab") || ends_with(name, ".unity"))) {
+                for (int j = 0; j < group->count; j++) {
+                    if (strcmp(group->items[j].local, name) == 0) {
+                        a = &group->items[j];
+                        break;
+                    }
+                }
+            }
+            if (!a || !disk_exists(a->path) || disk_is_dir(a->path)) {
+                say_error_at(EXCLUDED_ROOTS, 0, 0, "entry %d must name an existing scene or prefab under Assets/ (%s)",
+                             i + 1, name ? name : "expected a path");
+                p->failed = true;
+                continue;
+            }
+            a->excluded_root = true;
+            if (!ends_with(name, ".unity")) continue;
+            if (builds->uncertain) {
+                say_error_at(EXCLUDED_ROOTS, 0, 0, "cannot exclude %s because the scene list in "
+                             "ProjectSettings/EditorBuildSettings.asset could not be read", name);
+                p->failed = true;
+                continue;
+            }
+            for (int b = 0; b < builds->count; b++) {
+                if (strcmp(a->guid, builds->guids[b]) != 0) continue;
+                say_error_at(EXCLUDED_ROOTS, 0, 0, "%s is enabled in Build Settings. Remove it from the exclusions", name);
+                p->failed = true;
+            }
+        }
+    }
+    if (list) json_release();
+    free(body);
 }
 
 // Whether the game's lowered C# loads a scene (SceneManager.LoadScene and the like), or
@@ -6535,7 +6629,7 @@ static const char *const stamped_extensions[] = {".prefab", ".unity", ".meta", "
 // (unity_match.inc). Not the game's components as Unity has them, which their YAML is read by: a build writes those, and
 // reads what the .purr files say of them (build.c, find_components)
 static const char *const stamped_files[] = {"ProjectSettings/EditorBuildSettings.asset", "ProjectSettings/DynamicsManager.asset",
-    "ProjectSettings/Physics2DSettings.asset", "ProjectSettings/InputManager.asset", "ProjectSettings/NavMeshAreas.asset", UNITY_MATCH_PATH};
+    "ProjectSettings/Physics2DSettings.asset", "ProjectSettings/InputManager.asset", "ProjectSettings/NavMeshAreas.asset", UNITY_MATCH_PATH, EXCLUDED_ROOTS};
 #define STAMPED_FILES ((int)(sizeof stamped_files / sizeof stamped_files[0]))
 
 void unity_assets_say_reads(const char *assets)
@@ -6737,6 +6831,8 @@ static bool bake_assets(const project *of, const unity_package *packages, const 
     load_metas(&p, META_BAKE);
     add_untitled(&p);
     const asset_group *bake = &p.groups[META_BAKE];
+    build_scenes builds = read_build_scenes(&p);
+    read_excluded_roots(&p, &builds);
     ahead_begin(&p);
     read_rows(&p); // Before the prefabs and scenes, whose fields may name them
     int capacity = 0;
@@ -6746,7 +6842,6 @@ static bool bake_assets(const project *of, const unity_package *packages, const 
     out->items[out->count++] = (unity_source){dup(UNITY_SOURCE_PATH), NULL, NULL}; // Its text once the assets are known
     unity_scene *scenes = NULL;
     int scene_count = 0, scene_capacity = 0;
-    build_scenes builds = read_build_scenes(&p);
     const char *first_guid = builds.count ? builds.guids[0] : "";
     const bool loads = csharp_loads_scenes(&p);
     const char *first = NULL;
@@ -6766,6 +6861,7 @@ static bool bake_assets(const project *of, const unity_package *packages, const 
         if (!scene && !ends_with(a->path, ".prefab")) continue;
         say_progress("reading Unity scenes and prefabs", NULL, scanned++, p.named_count, NULL);
         ahead_at(&p, i);
+        if (a->excluded_root) continue;
         char *prefetched = NULL;
         if (!asset_contains(&p, a, false, &prefetched)) {
             free(prefetched);

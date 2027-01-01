@@ -1,0 +1,233 @@
+name: ST Toolchain
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['docs/**', '**/*.md']
+  workflow_dispatch:
+    inputs:
+      check_only:
+        description: Build and test the archives without publishing
+        default: false
+        type: boolean
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/st-toolchain.yml
+      - tools/publish-st-toolchain.sh
+      - tools/release.mjs
+      - tools/st-toolchain-smoke.mjs
+
+permissions:
+  contents: read
+
+env:
+  PURR_VERSION: 0.59.0-st.${{ github.run_number }}
+  PURR_HIDDEN: '1'
+  PURR_EXTERNAL_DIRS: ''
+
+jobs:
+  package:
+    name: Package (${{ matrix.platform }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-x64
+            os: windows-2025
+          - platform: linux-x64
+            os: ubuntu-24.04
+          - platform: macos-arm64
+            os: macos-15
+    runs-on: ${{ matrix.os }}
+    env:
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+      CCACHE_DIR: ${{ github.workspace }}/build/ccache
+      CCACHE_MAXSIZE: 500M
+      CCACHE_COMPILERCHECK: content
+      CCACHE_NODIRECT: 'true'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      # Windows and Linux build with the LLVM purr's built-in clang comes from
+      # (cmake/LLVM.cmake), which builds players' games: the runners' own is
+      # older. clang-toolchain.cmake finds it through LLVM_ROOT.
+      - name: LLVM version
+        run: |
+          version=$(sed -nE 's/^set\(PURR_LLVM_VERSION ([0-9.]+)\).*/\1/p' cmake/LLVM.cmake)
+          test -n "$version"
+          echo "LLVM_VERSION=$version" >> "$GITHUB_ENV"
+      - name: Install tools (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          major=${LLVM_VERSION%%.*}
+          codename=$(lsb_release -cs)
+          bash .github/llvm-key.sh
+          echo "deb https://apt.llvm.org/$codename/ llvm-toolchain-$codename-$major main" | sudo tee /etc/apt/sources.list.d/llvm.list
+          sudo apt-get update
+          sudo apt-get install -y "clang-$major" "lld-$major" "llvm-$major" ninja-build zstd ccache
+          echo "LLVM_ROOT=/usr/lib/llvm-$major" >> "$GITHUB_ENV"
+      - name: Cache LLVM tools (Windows)
+        id: llvm-tools
+        if: runner.os == 'Windows'
+        uses: actions/cache@v4
+        with:
+          path: |
+            C:/llvm/bin/clang.exe
+            C:/llvm/bin/clang++.exe
+            C:/llvm/bin/clang-scan-deps.exe
+            C:/llvm/bin/llvm-ar.exe
+            C:/llvm/bin/llvm-ranlib.exe
+            C:/llvm/bin/llvm-lib.exe
+            C:/llvm/bin/llvm-rc.exe
+            C:/llvm/bin/llvm-windres.exe
+            C:/llvm/bin/llvm-mt.exe
+            C:/llvm/bin/lld.exe
+            C:/llvm/bin/ld.lld.exe
+            C:/llvm/bin/lld-link.exe
+            C:/llvm/bin/wasm-ld.exe
+            C:/llvm/lib/clang
+          key: llvm-tools-v1-Windows-${{ env.LLVM_VERSION }}-${{ hashFiles('cmake/LLVM.cmake', 'cmake/*toolchain.cmake') }}
+      # LLVM's own release, the very archive purr's package unpacks: its
+      # programs and clang's headers.
+      - name: Install tools (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          ninja --version
+          zstd --version
+          if ! command -v ccache >/dev/null 2>&1; then
+            choco install ccache -y --no-progress
+          fi
+          ccache --version
+          if [ '${{ steps.llvm-tools.outputs.cache-hit }}' != true ]; then
+            name="clang+llvm-$LLVM_VERSION-x86_64-pc-windows-msvc"
+            mkdir -p /c/llvm
+            curl -fsSL "https://github.com/llvm/llvm-project/releases/download/llvmorg-$LLVM_VERSION/$name.tar.zst" \
+              | zstd -d -q --long=31 | tar -x -f - -C /c/llvm --strip-components=1 "$name/bin" "$name/lib/clang"
+          fi
+          echo "LLVM_ROOT=C:/llvm" >> "$GITHUB_ENV"
+      - name: Install tools (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew install ninja llvm lld zstd ccache
+          echo "LLVM_ROOT=$(brew --prefix llvm)" >> "$GITHUB_ENV"
+          echo "$(brew --prefix lld)/bin" >> "$GITHUB_PATH"
+      # MinGW builds against llvm-mingw's C library (cmake/mingw-toolchain.cmake).
+      - uses: actions/cache@v4
+        if: runner.os == 'Windows'
+        with:
+          path: build/llvm-mingw-*
+          key: llvm-mingw-${{ hashFiles('cmake/mingw-toolchain.cmake') }}
+      # What every system's package builds Linux games against (cmake/linux-toolchain.cmake).
+      - uses: actions/cache@v4
+        with:
+          path: build/linux-sysroot-*
+          key: linux-sysroot-${{ runner.os }}-${{ hashFiles('cmake/linux-toolchain.cmake') }}
+      # The package builds clang and lld into purr from LLVM's release (cmake/LLVM.cmake).
+      - uses: actions/cache@v4
+        with:
+          path: build/llvm-[0-9]*
+          key: llvm-${{ runner.os }}-${{ hashFiles('cmake/LLVM.cmake') }}
+      # On macOS, LLVM's libraries are bitcode, which lld compiles as it links
+      # purr (minutes); its cache keeps that work between runs.
+      - uses: actions/cache@v4
+        if: runner.os == 'macOS'
+        with:
+          path: build/package/lto-cache
+          key: lto-1-${{ hashFiles('cmake/LLVM.cmake', 'compiler/cli/llvm/cc.cpp') }}
+          restore-keys: lto-1-
+      - name: Cache compiled objects
+        id: compiled-objects
+        uses: actions/cache/restore@v4
+        with:
+          path: build/ccache
+          key: ccache-${{ runner.os }}-${{ runner.arch }}-package-${{ env.LLVM_VERSION }}-${{ github.sha }}
+          restore-keys: ccache-${{ runner.os }}-${{ runner.arch }}-package-${{ env.LLVM_VERSION }}-
+
+      # Keep the native editor and desktop player libraries, including the older Linux sysroot.
+      - name: Package
+        run: |
+          # MinGW stages its tools before the native tools replace them.
+          if [ "$RUNNER_OS" = Windows ]; then
+            cmake --preset mingw-release -DPURR_VERSION="$PURR_VERSION"
+            cmake --build --preset mingw-release --target purr_cli purrls purr_platform
+          fi
+          cmake --preset package -DPURR_VERSION="$PURR_VERSION"
+          targets=(purr_cli purrls)
+          if [ "$RUNNER_OS" != Windows ]; then targets+=(purr_platform); fi
+          cmake --build --preset package --target "${targets[@]}"
+          # A Mac's games are for Intel too, which takes both halves of each library
+          if [ "$RUNNER_OS" = macOS ]; then
+            cmake --preset macos-x86_64 -DPURR_VERSION="$PURR_VERSION"
+            cmake --build --preset macos-x86_64 --target purr_platform
+            sh .github/mac-universal.sh platform/libpurr_platform.a
+          fi
+          if [ "$RUNNER_OS" != Linux ]; then
+            cmake --preset linux-release -DPURR_VERSION="$PURR_VERSION"
+            cmake --build --preset linux-release --target purr_platform
+          fi
+          cmake -DNAME=purr-${{ matrix.platform }} -DZIP=ON -DCSHARP=OFF -P cmake/package.cmake
+      - name: Check package compatibility and layout
+        run: |
+          node tools/oldest_systems.mjs build/dist/purr
+          links=$(find build/dist/purr -type l)
+          if [ -n "$links" ]; then
+            echo "::error::The package has symbolic links, which Unity's editor can't unpack: $links"
+            exit 1
+          fi
+      - name: Smoke-test the archive
+        env:
+          PURR_ARCHIVE: build/dist/purr-${{ matrix.platform }}.zip
+        run: |
+          mkdir -p build/unpacked
+          (cd build/unpacked && cmake -E tar xf "../../$PURR_ARCHIVE")
+          node tools/st-toolchain-smoke.mjs build/unpacked/bin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: purr-${{ matrix.platform }}
+          path: build/dist/purr-${{ matrix.platform }}.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - name: Save compiled objects
+        if: always() && !cancelled() && steps.compiled-objects.outputs.cache-primary-key != '' && steps.compiled-objects.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: build/ccache
+          key: ${{ steps.compiled-objects.outputs.cache-primary-key }}
+
+  publish:
+    name: Publish release and Unity package
+    needs: package
+    if: >-
+      github.repository == 'Raystorms/Cheetah' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && !inputs.check_only))
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency:
+      group: st-toolchain-publish
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: purr-*
+          path: build/dist
+          merge-multiple: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/publish-st-toolchain.sh build/dist

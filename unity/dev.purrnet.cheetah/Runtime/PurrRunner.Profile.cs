@@ -63,8 +63,14 @@ namespace PurrNet.Cheetah.Unity
 
     public sealed unsafe partial class PurrRunner
     {
-        /// <summary>Whether to time each system and view for the Profiler window. Timing has a small cost.</summary>
-        internal static bool Profiling;
+        /// <summary>Whether to time each system and view, for the Profiler window and <see cref="profile"/>. Timing has a small cost.</summary>
+        public static bool Profiling;
+
+        /// <summary>
+        /// What the match's ticks took, added up while <see cref="Profiling"/> is on. A frame's part is what it added since
+        /// the frame before. They start again with another match.
+        /// </summary>
+        public PurrEmbedProfileTotals profile => countedTotals;
 
         bool profilingApplied; // What this runner's embed was told, before its frame
 

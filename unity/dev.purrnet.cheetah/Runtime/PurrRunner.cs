@@ -2049,6 +2049,10 @@ namespace PurrNet.Cheetah.Unity
             if (embed != IntPtr.Zero) library.Background(embed, (byte)(paused ? 1 : 0));
         }
 
+        // What the frame lasts for the match. While a recorder films (Time.captureDeltaTime), every frame is as long as it
+        // says, however long it took to draw: unscaledDeltaTime doesn't follow it
+        static float FrameTime => Time.captureDeltaTime > 0f ? Time.captureDeltaTime : Time.unscaledDeltaTime;
+
         void Update()
         {
             if (waitingNow)
@@ -2073,12 +2077,12 @@ namespace PurrNet.Cheetah.Unity
                     stepLast.hideFlags = HideFlags.HideAndDontSave;
                     stepLast.runner = this;
                 }
-                stepOwed += Time.unscaledDeltaTime;
+                stepOwed += FrameTime;
                 if (!StepShown(stepOwed > StepBehindMost)) return;
             }
             else
             {
-                Frame(stepOwed + Time.unscaledDeltaTime);
+                Frame(stepOwed + FrameTime);
                 stepOwed = 0f; // What separateThread owed, where it was turned off
             }
             ConsensusFrame();

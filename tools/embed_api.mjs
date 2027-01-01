@@ -262,7 +262,6 @@ const CSHARP_STRUCTS = {
     purr_embed_desc: { hidden: true }, // Only PurrLibrary makes one
     // PurrInputReader's alone, which has each as held as well: a script (PurrRunner.editInput) holds a key or lets it go
     purr_embed_input: { fields: { keys_pressed: { hidden: true }, mouse_pressed: { hidden: true }, gamepad_pressed: { hidden: true } } },
-    purr_embed_profile_totals: { hidden: true }, // PurrRunner's own counters
     purr_embed_travel: {
         name: "PurrTravel", // PurrRunner.travel, which games read
         fields: {

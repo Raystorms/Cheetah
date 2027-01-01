@@ -125,6 +125,13 @@ public class ThreadOption : MonoBehaviour
 }
 ```
 
+### Measure a build
+
+The Profiler window (**Tools > PurrNet Cheetah > Profiler**) is the editor's. To see what the simulation costs in a build on a
+player's machine, set `PurrRunner.Profiling = true` and read `PurrRunner.current.profile` every frame. Its numbers only
+grow, so take away the last frame's: `rollbackMs` is then what this frame's corrections took, `ticksAgain` how many ticks they
+ran again, and `systemsMs + afterMs - againMs` what the new ticks took.
+
 The value it starts with is **Separate Thread** on the `PurrRunner`, under **Advanced Settings**. It does nothing in a web
 build.
 

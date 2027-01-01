@@ -462,7 +462,7 @@ namespace PurrNet.Cheetah.Unity
 
     // purr_embed_profile_totals, byte for byte
     [StructLayout(LayoutKind.Sequential)]
-    internal unsafe partial struct PurrEmbedProfileTotals
+    public unsafe partial struct PurrEmbedProfileTotals
     {
         public const int Size = 48;
 

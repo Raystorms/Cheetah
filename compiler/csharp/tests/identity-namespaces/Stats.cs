@@ -18,6 +18,7 @@ public static class Pack
     {
         Spawn(new Wolf());
         Spawn(new Den());
+        Spawn(new pups.Pup());
     }
 }
 

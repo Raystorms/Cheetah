@@ -106,7 +106,7 @@ namespace PurrNet.Cheetah.CSharp
             foreach (Match word in Regex.Matches(text, @"(?<![\w.""])(?!out _)[A-Za-z_]\w*(?![\w(<]| = )"))
                 if (handed.Any(one => one.Name == word.Value))
                     named.Add(word.Value);
-                else if (!(word.Length == 1 && word.Value[0] - 'a' < given.Count && word.Value[0] >= 'a') && !char.IsUpper(word.Value[0])
+                else if (!(word.Length == 1 && word.Value[0] - 'a' < given.Count && word.Value[0] >= 'a') && !char.IsUpper(word.Value[0]) && !StartsType(text, word.Index, e)
                     && !(word.Value is "_" or "true" or "false" or "default" or "quaternion" or "float2" or "float3" or "float4"))
                     return null;
             handed.RemoveAll(one => !named.Contains(one.Name));
@@ -119,6 +119,24 @@ namespace PurrNet.Cheetah.CSharp
             string Function(string called) =>
                 "// `" + member + "` of what code works out once.\n" + Outside(() => TypeName(gives, e)) + " " + called + "(" + takes + ")\n{\n    return " + text + ";\n}\n";
             return Use(name, Function(name)) + "(" + string.Join(", ", handed.Select(one => one.Name).Concat(given.Select(AsGiven))) + ")";
+        }
+
+        // Whether what is at `at` in `text` is a type's whole name (`wolves.Mood.Angry`), and not a local's or the code's own component's
+        bool StartsType(string text, int at, ExpressionSyntax e)
+        {
+            var parts = Regex.Match(text.Substring(at), @"^\w+(\.\w+)+").Value.Split('.');
+            if (parts[0] == code.Self?.Name || model.LookupSymbols(e.SpanStart, name: parts[0]).Any(s => s is ILocalSymbol || s is IParameterSymbol))
+                return false;
+            INamespaceSymbol space = compilation.GlobalNamespace;
+            foreach (var part in parts)
+            {
+                if (!space.IsGlobalNamespace && space.GetTypeMembers(part).Length > 0)
+                    return true;
+                space = space.GetNamespaceMembers().FirstOrDefault(s => s.Name == part);
+                if (space == null)
+                    return false;
+            }
+            return false;
         }
 
         // Whether `text`, the Purr of one of the engine's members, does something twice, or in another order than C#

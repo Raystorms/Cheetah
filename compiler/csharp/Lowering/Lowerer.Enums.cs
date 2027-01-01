@@ -77,7 +77,7 @@ namespace PurrNet.Cheetah.CSharp
         // The enum as its functions name it, which are written outside every namespace
         string EnumOutside(INamedTypeSymbol type, SyntaxNode at) => Outside(() => TypeName(type, at));
 
-        string EnumPrefix(INamedTypeSymbol type, SyntaxNode at) => EnumOutside(type, at).Replace(".", "_");
+        string EnumPrefix(INamedTypeSymbol type, SyntaxNode at) => NameWord(EnumOutside(type, at));
 
         string EnumHas(INamedTypeSymbol type, SyntaxNode at)
         {

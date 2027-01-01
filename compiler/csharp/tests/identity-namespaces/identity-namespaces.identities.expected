@@ -18,6 +18,14 @@
         { "timing": "once", "method": "Wake", "line": 38, "lines": 1, "event": "PurrShown_Game_int", "id": 449205669, "plays": "Purr__Once0", "values": [{ "name": "ticks", "type": "int" }], "reads": [] },
         { "timing": "once", "method": "Wake", "line": 45, "lines": 1, "event": "PurrShown_Game", "id": 1252440799, "plays": "Purr__Once1", "values": [], "reads": [] }
       ] },
+    { "name": "pups.Pup", "class": "pups.Pup", "file": "Pup.cs", "line": 9, "transform": false,
+      "fields": [
+        { "name": "moods", "key": "moods", "kind": "state", "serialized": true, "shape": 7, "default": "[]" },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 6 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "pups.Pup_Play", "method": "Play", "kind": "simulate", "line": 15 }],
+      "commands": [] },
     { "name": "Wolves.Scar", "class": "Wolves.Scar", "file": "Scar.cs", "line": 5, "transform": false,
       "fields": [
         { "name": "depth", "key": "depth", "kind": "state", "serialized": true, "shape": 6 }
@@ -27,9 +35,9 @@
       "commands": [] },
     { "name": "Wolves.Wolf", "class": "Wolves.Wolf", "file": "Wolf.cs", "line": 15, "transform": false,
       "fields": [
-        { "name": "stats", "key": "stats", "kind": "state", "serialized": true, "shape": 7 },
+        { "name": "stats", "key": "stats", "kind": "state", "serialized": true, "shape": 8 },
         { "name": "Mood", "key": "Mood", "kind": "state", "serialized": true, "shape": 1 },
-        { "name": "hunger", "key": "hunger", "kind": "state", "serialized": true, "shape": 8 }
+        { "name": "hunger", "key": "hunger", "kind": "state", "serialized": true, "shape": 9 }
       ],
       "requires": [],
       "methods": [{ "purr": "Wolves.Wolf_Feel", "method": "Feel", "kind": "simulate", "line": 22 }],
@@ -43,19 +51,20 @@
     { "form": "entity", "type": "Entity", "of": "Wolves.Den" },
     { "form": "entity", "type": "Entity", "of": "Wolves.Scar" },
     { "form": "number", "type": "int" },
+    { "form": "literal", "type": "Map<int, pups.Mood>", "cs": "System.Collections.Generic.Dictionary<int, pups.Mood>" },
     { "form": "data", "type": "Tuning.Stats" },
     { "form": "number", "type": "float" },
-    { "form": "struct", "type": "Wolves.Bite", "fields": [{ "name": "damage", "key": "damage", "shape": 8 }, { "name": "at", "key": "at", "shape": 1 }] },
-    { "form": "list", "type": "List<Wolves.Bite>", "element": 9 }
+    { "form": "struct", "type": "Wolves.Bite", "fields": [{ "name": "damage", "key": "damage", "shape": 9 }, { "name": "at", "key": "at", "shape": 1 }] },
+    { "form": "list", "type": "List<Wolves.Bite>", "element": 10 }
   ],
   "enums": [
     { "name": "Wolves.Mood", "members": ["Calm", "Angry"], "values": [0, 1] }
   ],
   "data": [
-    { "name": "Tuning.Stats", "class": "Tuning.Stats", "file": "Stats.cs", "line": 28,
+    { "name": "Tuning.Stats", "class": "Tuning.Stats", "file": "Stats.cs", "line": 29,
       "fields": [
-        { "name": "bites", "key": "bites", "shape": 10 },
-        { "name": "last", "key": "last", "shape": 9 },
+        { "name": "bites", "key": "bites", "shape": 11 },
+        { "name": "last", "key": "last", "shape": 10 },
         { "name": "start", "key": "start", "shape": 1 }
       ] }
   ],
@@ -65,7 +74,8 @@
   "changes": [
     { "class": "Wolves.Den", "method": "Meet", "file": "Den.cs", "line": 50 },
     { "class": "Wolves.Den", "method": "Nearest", "file": "Den.cs", "line": 52 },
-    { "class": "Wolves.Den", "method": "Next", "file": "Den.cs", "line": 54 }
+    { "class": "Wolves.Den", "method": "Next", "file": "Den.cs", "line": 54 },
+    { "class": "pups.Pup", "method": "Next", "file": "Pup.cs", "line": 21 }
   ],
   "classes": [
     { "name": "Pack", "class": "Pack", "file": "Stats.cs", "line": 14, "methods": [{ "purr": "Pack_Setup", "method": "Setup", "kind": "on", "line": 17 }], "commands": [] }

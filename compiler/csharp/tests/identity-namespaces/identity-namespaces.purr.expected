@@ -11,6 +11,7 @@ event(EarlySpawned) Pack_Setup(with Main)
 {
     Spawn(Wolves.Wolf);
     Spawn(Wolves.Den);
+    Spawn(pups.Pup);
 }
 
 namespace Wolves
@@ -171,6 +172,34 @@ namespace Wolves
     }
 }
 
+namespace pups
+{
+    component Pup
+    {
+        Map<int, Mood> moods = [];
+        int ticks;
+    }
+
+    [Tick]
+    system Pup_Play(mut Pup pup)
+    {
+        pup.ticks++;
+        if (pup.ticks > 2 && OnceGetValueOrDefault2(pup.moods, Pup_Next()) == Mood.Angry) pup.ticks = 2;
+    }
+
+    enum Mood
+    {
+        Calm,
+        Angry,
+    }
+
+    int Pup_Next() given (mut Pup pup)
+    {
+        pup.ticks++;
+        return pup.ticks;
+    }
+}
+
 namespace Tuning
 {
     enum Hour
@@ -201,6 +230,12 @@ bool DotNetIntTryParse(string s, out int result)
 Wolves.Bite OnceGetValueOrDefault(Map<Wolves.Mood, Wolves.Bite> a, Wolves.Mood b, Wolves.Bite c)
 {
     return (a.Has(b) ? a[b] : c);
+}
+
+// `GetValueOrDefault` of what code works out once.
+pups.Mood OnceGetValueOrDefault2(Map<int, pups.Mood> a, int b)
+{
+    return (a.Has(b) ? a[b] : pups.Mood.Angry);
 }
 
 // AddComponent<Scar>() inside a line: added there, and the entity as one that has it

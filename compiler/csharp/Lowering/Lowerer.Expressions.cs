@@ -623,7 +623,7 @@ namespace PurrNet.Cheetah.CSharp
                     return Reference(f);
                 case IFieldSymbol f when f.ContainingType?.TypeKind == TypeKind.Enum:
                     Reach(f.ContainingType);
-                    return Reference(f.ContainingType) + "." + f.Name;
+                    return EnumReference(f.ContainingType, id) + "." + f.Name;
                 case IMethodSymbol lf when lf.MethodKind == MethodKind.LocalFunction:
                     return LocalFunctionValue(id, lf);
                 case IMethodSymbol m when m.IsStatic && m.DeclaringSyntaxReferences.Length > 0:
@@ -763,7 +763,7 @@ namespace PurrNet.Cheetah.CSharp
             {
                 case IFieldSymbol f when f.ContainingType?.TypeKind == TypeKind.Enum:
                     Reach(f.ContainingType);
-                    return Reference(f.ContainingType) + "." + f.Name;
+                    return EnumReference(f.ContainingType, m) + "." + f.Name;
                 case IFieldSymbol f when f.IsStatic && f.DeclaringSyntaxReferences.Length > 0 && !IsGenerated(f):
                     // A constant of a class or a struct: Purr's constants belong to their namespace.
                     Reach(f);

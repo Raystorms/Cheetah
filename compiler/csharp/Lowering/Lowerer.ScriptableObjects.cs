@@ -83,10 +83,7 @@ namespace PurrNet.Cheetah.CSharp
                     // reads can be anything Unity saves
                     int said = diagnostics.Count;
                     var at = field.DeclaringSyntaxReferences[0].GetSyntax();
-                    var element = field.Type is IArrayTypeSymbol array ? array.ElementType : null;
-                    string text = element != null
-                        ? "List<" + (prefabs.Contains(field) ? PrefabType(element, field, at) : TypeName(element, at)) + ">"
-                        : prefabs.Contains(field) ? PrefabType(field.Type, field, at) : TypeName(field.Type, at);
+                    string text = AssetFieldType(field, at);
                     if (diagnostics.Count > said)
                     {
                         entry.Why = $"`{field.Name}` can't be read in simulated code. " + diagnostics[said].Message.TrimEnd('.');
@@ -96,6 +93,15 @@ namespace PurrNet.Cheetah.CSharp
                     entry.Type = text;
                 }
             return layout;
+        }
+
+        // Names a field's type for the namespace being written: a layout is kept from wherever it was first asked for
+        string AssetFieldType(IFieldSymbol field, SyntaxNode at)
+        {
+            var element = field.Type is IArrayTypeSymbol array ? array.ElementType : null;
+            return element != null
+                ? "List<" + (prefabs.Contains(field) ? PrefabType(element, field, at) : TypeName(element, at)) + ">"
+                : prefabs.Contains(field) ? PrefabType(field.Type, field, at) : TypeName(field.Type, at);
         }
 
         // The list a struct has, or a curve, which is a list of keys: "a list, `drops`". Empty where the type is one
@@ -218,7 +224,7 @@ namespace PurrNet.Cheetah.CSharp
                         ? "[" + string.Join(", ", list.Expressions.Select(Expression)) + "]"
                         : field.Member.Type is IArrayTypeSymbol ? null
                         : Expression(initial);
-                Line(1, field.Type + " " + Word(field.Member.Name) + (value != null ? " = " + value : "") + ";");
+                Line(1, AssetFieldType(field.Member, declared) + " " + Word(field.Member.Name) + (value != null ? " = " + value : "") + ";");
             }
             model = saved;
             From(syntax);

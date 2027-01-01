@@ -1,0 +1,62 @@
+settings
+{
+    title = "Names across namespaces";
+    tickRate = 10;
+    maxPlayers = 1;
+}
+
+scene Main { }
+
+event(EarlySpawned) Pack_Setup(with Main)
+{
+    Spawn(Wolves.Wolf);
+}
+
+namespace Wolves
+{
+    component Wolf
+    {
+        Tuning.Stats stats;
+        Mood Mood;
+        float hunger;
+    }
+
+    [Tick]
+    system Wolf_Feel(mut Wolf wolf)
+    {
+        if (wolf.Mood == Wolves.Mood.Calm && wolf.hunger > 1.0) wolf.Mood = Wolves.Mood.Angry;
+        foreach (Bite bite in wolf.stats.bites)
+        {
+            if (bite.at == wolf.Mood) wolf.hunger -= bite.damage;
+        }
+        if (wolf.hunger <= 0.0) wolf.Mood = Wolf_Next(wolf.Mood);
+    }
+
+    enum Mood
+    {
+        Calm,
+        Angry,
+    }
+
+    struct Bite
+    {
+        float damage;
+        Mood at;
+    }
+
+    Mood Wolf_Next(Mood Mood)
+    {
+        return Mood == Wolves.Mood.Angry ? Wolves.Mood.Calm : Wolves.Mood.Angry;
+    }
+}
+
+namespace Tuning
+{
+    data Stats
+    {
+        string name;
+        List<Wolves.Bite> bites;
+        Wolves.Bite last;
+        Wolves.Mood start;
+    }
+}

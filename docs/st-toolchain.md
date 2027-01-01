@@ -10,10 +10,11 @@ to exist on the [default branch](https://docs.github.com/en/actions/how-tos/mana
 for this trigger. While the fork defaults to `dev` and the workflow lives on `main`, use the automatic
 `main` push trigger for releases.
 
-Each release is numbered `0.59.0-st.<run number>`. The source commit is tagged `st-v<version>`, and the release
-holds the three tested ZIPs. The commit on `unity-package` has the same source as its parent and stamps the
-Unity package version and `Release~/purr.json` with the archive sizes, SHA-256 hashes and download URL. Each
-package commit also has a permanent `unity-package-st-v<version>` tag so earlier SHA pins remain fetchable.
+Each release is numbered `0.59.0-st.<run number>`. The `st-v<version>` tag points to a commit containing
+`unity/dev.purrnet.cheetah` and the repository license, based on the previous `unity-package` commit when one
+exists. The commit and release notes record the source SHA used to build the three tested ZIPs.
+`Release~/purr.json` holds their sizes, SHA-256 hashes and download URL. Once the release is public and
+its assets match the manifest, the workflow advances `unity-package` to the tagged commit.
 
 Copy the dependency from the publish job’s summary into Spell Trigger’s `Packages/manifest.json`. It has this form:
 
@@ -25,6 +26,6 @@ Unity resolves the pinned package and updates `Packages/packages-lock.json`. Com
 local purr command unset, the package fetches the matching archive on first use and verifies its size and
 SHA-256 before installing it. To roll back, restore the prior SHA pin and its lock file entry in Spell Trigger.
 
-If publication stops after uploading the release, rerun the failed publish job while its artifacts are retained.
-It verifies the existing release against the tested archives before updating the package branch. A release
-with different assets needs a new workflow run and version.
+If publication stops, rerun the failed publish job while its artifacts are retained. It verifies the tag,
+resumes missing uploads on a draft, and verifies the published assets before updating the package branch.
+A tag or release with different content needs a new workflow run and version.

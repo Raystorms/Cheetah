@@ -1,0 +1,23 @@
+{
+  "source": "https://github.com/Raystorms/Cheetah/releases/download/st-v{version}/{name}",
+  "archives": [
+    {
+      "host": "windows-x64",
+      "name": "purr-windows-x64.zip",
+      "bytes": 76262482,
+      "sha256": "32e897969237e81fe2c84f6504937e50752c990f1cf4b23192cadd27ffe25ede"
+    },
+    {
+      "host": "macos-arm64",
+      "name": "purr-macos-arm64.zip",
+      "bytes": 66478579,
+      "sha256": "f40bcfe3246c1cbe7edfa3ff2180d961c5fb0984816f04375311222baa8b3150"
+    },
+    {
+      "host": "linux-x64",
+      "name": "purr-linux-x64.zip",
+      "bytes": 66245270,
+      "sha256": "9614a9c276ca18f3c6a42f764b18fb178e5c9e508bd0fae4c6fa178693912ca1"
+    }
+  ]
+}

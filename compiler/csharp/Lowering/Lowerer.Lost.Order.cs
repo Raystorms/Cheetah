@@ -91,7 +91,7 @@ namespace PurrNet.Cheetah.CSharp
                 return null;
             for (int i = 0; i < given.Count; i++)
                 chainKept[given[i]] = ((char)('a' + i)).ToString();
-            string text = Bare(write());
+            string text = Bare(Outside(write)); // (the function is in no namespace)
             foreach (var value in given)
                 chainKept.Remove(value);
             // What the match has one of, as this code names it, whether the member changes it, and the code's own entity
@@ -106,19 +106,37 @@ namespace PurrNet.Cheetah.CSharp
             foreach (Match word in Regex.Matches(text, @"(?<![\w.""])(?!out _)[A-Za-z_]\w*(?![\w(<]| = )"))
                 if (handed.Any(one => one.Name == word.Value))
                     named.Add(word.Value);
-                else if (!(word.Length == 1 && word.Value[0] - 'a' < given.Count && word.Value[0] >= 'a') && !char.IsUpper(word.Value[0])
+                else if (!(word.Length == 1 && word.Value[0] - 'a' < given.Count && word.Value[0] >= 'a') && !char.IsUpper(word.Value[0]) && !StartsType(text, word.Index, e)
                     && !(word.Value is "_" or "true" or "false" or "default" or "quaternion" or "float2" or "float3" or "float4"))
                     return null;
             handed.RemoveAll(one => !named.Contains(one.Name));
             foreach (var one in handed)
                 text = Regex.Replace(text, @"(?<![\w.])" + one.Name + @"(?!\w)", one.As);
             string member = model.GetSymbolInfo(e).Symbol is ISymbol symbol && symbol.Name != ".ctor" ? symbol.Name : info.Type.Name, name = null;
-            string takes = string.Join(", ", handed.Select(one => one.Type + " " + one.As).Concat(given.Select((value, i) => TypeName(model.GetTypeInfo(value).Type, value) + " " + (char)('a' + i))));
+            string takes = string.Join(", ", handed.Select(one => one.Type + " " + one.As).Concat(given.Select((value, i) => Outside(() => TypeName(model.GetTypeInfo(value).Type, value)) + " " + (char)('a' + i))));
             for (int n = 1; name == null || helpers.TryGetValue(name, out string there) && there != Function(name); n++)
                 name = "Once" + char.ToUpperInvariant(member[0]) + member.Substring(1) + (n > 1 ? n.ToString() : "");
             string Function(string called) =>
-                "// `" + member + "` of what code works out once.\n" + TypeName(gives, e) + " " + called + "(" + takes + ")\n{\n    return " + text + ";\n}\n";
+                "// `" + member + "` of what code works out once.\n" + Outside(() => TypeName(gives, e)) + " " + called + "(" + takes + ")\n{\n    return " + text + ";\n}\n";
             return Use(name, Function(name)) + "(" + string.Join(", ", handed.Select(one => one.Name).Concat(given.Select(AsGiven))) + ")";
+        }
+
+        // Whether what is at `at` in `text` is a type's whole name (`wolves.Mood.Angry`), and not a local's or the code's own component's
+        bool StartsType(string text, int at, ExpressionSyntax e)
+        {
+            var parts = Regex.Match(text.Substring(at), @"^\w+(\.\w+)+").Value.Split('.');
+            if (parts[0] == code.Self?.Name || model.LookupSymbols(e.SpanStart, name: parts[0]).Any(s => s is ILocalSymbol || s is IParameterSymbol))
+                return false;
+            INamespaceSymbol space = compilation.GlobalNamespace;
+            foreach (var part in parts)
+            {
+                if (!space.IsGlobalNamespace && space.GetTypeMembers(part).Length > 0)
+                    return true;
+                space = space.GetNamespaceMembers().FirstOrDefault(s => s.Name == part);
+                if (space == null)
+                    return false;
+            }
+            return false;
         }
 
         // Whether `text`, the Purr of one of the engine's members, does something twice, or in another order than C#

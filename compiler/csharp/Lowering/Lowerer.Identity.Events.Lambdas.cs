@@ -186,8 +186,8 @@ namespace PurrNet.Cheetah.CSharp
             for (int i = 0; i < h.Cases.Count; i++)
                 if (heardLambdas.TryGetValue(h.Cases[i], out var l) && l.Refused == null)
                     foreach (var captured in l.Captures)
-                        lines.Add("    " + CaptureType(captured, at) + " " + CaptureField(captured, i + 1) + ";");
-            lines.AddRange(InspectorKeptFields(h, at)); // ...and the values the Inspector keeps for its listeners (Events.Inspector)
+                        lines.Add("    " + Outside(() => CaptureType(captured, at)) + " " + CaptureField(captured, i + 1) + ";");
+            lines.AddRange(Outside(() => InspectorKeptFields(h, at).ToList())); // ...and the values the Inspector keeps for its listeners (Events.Inspector)
             lines.Add("}");
             helpers["struct " + h.Struct] = string.Join("\n", lines) + "\n";
         }

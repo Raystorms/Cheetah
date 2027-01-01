@@ -1,0 +1,43 @@
+settings
+{
+    title = "Tiles across namespaces";
+    tickRate = 10;
+    maxPlayers = 1;
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Caves.Miner);
+}
+
+namespace Caves
+{
+    component Miner
+    {
+        Tiles.Tile ore;
+        int count;
+    }
+
+    [Tick]
+    system Miner_Mine(mut Miner miner)
+    {
+        if (miner.ore != default) miner.count += TileRow_Caves_Ore(miner.ore).hardness;
+    }
+
+    data Ore
+    {
+        string name;
+        Tiles.Tile tileItIs;
+        int hardness = 3;
+    }
+    data Ore Ore_None { }
+}
+
+// What the Ore a tile is says of itself
+Caves.Ore TileRow_Caves_Ore(Tiles.Tile tile)
+{
+    foreach (var row in Caves.Ore.Values()) if (row.tileItIs == tile) return row;
+    return default;
+}

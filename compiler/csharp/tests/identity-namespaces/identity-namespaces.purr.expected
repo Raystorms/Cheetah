@@ -10,10 +10,61 @@ scene Main { }
 event(EarlySpawned) Pack_Setup(with Main)
 {
     Spawn(Wolves.Wolf);
+    Spawn(Wolves.Den);
+    Spawn(pups.Pup);
 }
 
 namespace Wolves
 {
+    component Den
+    {
+        Map<Mood, Bite> answers = [];
+        Mood mood;
+        string said = "Angry";
+        Tuning.Hour? since;
+        Entity<Den> other;
+        Entity<Scar> scar;
+        int ticks;
+        // The methods the simulation's code subscribed to `Howled`, in the order it did
+        List<PurrHeard_Den_Howled> Howled;
+        // The listeners the Inspector wires to `onWake` (the bake writes them), then the methods the simulation's code subscribed to it, in the order it did
+        List<PurrHeard_Den_onWake> onWake;
+    }
+
+    event(Spawned) Den_OnSpawned(mut Den den, World world)
+    {
+        Mood before = den.mood;
+        Bite bite = Bite { damage = 2.0, at = Mood.Angry };
+        Den_Howled_subscribe(den.Howled, world, PurrHeard_Den_Howled { who = this, which = 1, before1 = before });
+        Den_Howled_subscribe(den.Howled, world, PurrHeard_Den_Howled { who = this, which = 2, before2 = before, bite2 = bite });
+    }
+
+    [Tick]
+    system Den_Wake(mut Den den, mut World world)
+    {
+        den.ticks++;
+        Send(PurrShown_Game_int { self = this, line = 449205669, a0 = den.ticks });
+        Den_Howled_raise(den.Howled, den.ticks);
+        if (Wolves_Mood_TryParse(den.said, false, out Mood told)) den.mood = told;
+        den.said = Wolves_Mood_GetName(den.mood);
+        if (!Wolves_Mood_HasName(den.said)) den.said = Wolves_Mood_Names()[0];
+        if (den.ticks > 2 && OnceGetValueOrDefault(den.answers, Den_Next(), Bite { }).damage > 1.0) den.ticks = 2;
+        if (den.ticks > 1) return;
+        den.since = Tuning.Hour.Dusk;
+        Send(PurrShown_Game { self = this, line = 1252440799 });
+        Den_onWake_raise(den.onWake);
+        den.scar = UnityFoundWolves_Scar(world, Den_Nearest());
+        world.Edit<Scar>(UnityAddedWolves_Scar(this), scar)
+        {
+            Den_Mark(scar);
+        }
+    }
+
+    component Scar
+    {
+        int depth;
+    }
+
     component Wolf
     {
         Tuning.Stats stats;
@@ -44,14 +95,119 @@ namespace Wolves
         Mood at;
     }
 
+    Mood Den_Next() given (mut Den den)
+    {
+        den.ticks++;
+        return den.mood;
+    }
+
+    Entity<Den> Den_Nearest() given (mut Den den)
+    {
+        den.ticks++;
+        return den.other;
+    }
+
+    void Den_Mark(mut Scar scar)
+    {
+        scar.depth = 3;
+    }
+
     Mood Wolf_Next(Mood Mood)
     {
         return Mood == Wolves.Mood.Angry ? Wolves.Mood.Calm : Wolves.Mood.Angry;
+    }
+
+    // `Den.Howled` raised: each method subscribed to it by the simulation's code, in the order they were subscribed
+    void Den_Howled_raise(List<PurrHeard_Den_Howled> subscribed, int obj)
+    {
+        foreach (var heard in subscribed)
+        {
+            switch (heard.which)
+            {
+                case 1:
+                    Den_OnSpawned_heard1(heard.before1, obj) at Maybe(Entity<Den>(heard.who));
+                    break;
+                case 2:
+                    Den_OnSpawned_heard2(heard.before2, heard.bite2, obj) at Maybe(Entity<Den>(heard.who));
+                    break;
+            }
+        }
+    }
+
+    // The lambda `loud => { if (loud > 1) mood = before; }` in `Den.OnSpawned`, subscribed to `Den.Howled`: a method of its class's, which a raise calls
+    void Den_OnSpawned_heard1(Mood before, int loud) given (mut Den den)
+    {
+        if (loud > 1) den.mood = before;
+    }
+
+    // The lambda `loud => answers[before] = bite` in `Den.OnSpawned`, subscribed to `Den.Howled`: a method of its class's, which a raise calls
+    void Den_OnSpawned_heard2(Mood before, Bite bite, int loud) given (mut Den den)
+    {
+        den.answers[before] = bite;
+    }
+
+    // `Den.onWake` raised: each listener the Inspector wires to it, then each method subscribed to it by the simulation's code, in the order they were subscribed
+    void Den_onWake_raise(List<PurrHeard_Den_onWake> subscribed)
+    {
+        foreach (var heard in subscribed)
+        {
+            Den_Meet(heard.den1) at Maybe(Entity<Den>(heard.who));
+        }
+    }
+
+    void Den_Meet(Entity<Den> den) given (mut Den ownDen)
+    {
+        ownDen.other = den;
+    }
+
+    // `Howled += ...` in the simulation's code: the method at the end of `Den.Howled`'s list, after the subscriptions of objects that are gone are taken off
+    void Den_Howled_subscribe(mut List<PurrHeard_Den_Howled> subscribed, World world, PurrHeard_Den_Howled added)
+    {
+        for (mut int i = subscribed.count - 1; i >= 0; i--)
+        {
+            var heard = subscribed[i];
+            if (!world.Has<Den>(Entity<Den>(heard.who))) subscribed.RemoveAt(i);
+        }
+        subscribed.Add(added);
+    }
+}
+
+namespace pups
+{
+    component Pup
+    {
+        Map<int, Mood> moods = [];
+        int ticks;
+    }
+
+    [Tick]
+    system Pup_Play(mut Pup pup)
+    {
+        pup.ticks++;
+        if (pup.ticks > 2 && OnceGetValueOrDefault2(pup.moods, Pup_Next()) == Mood.Angry) pup.ticks = 2;
+    }
+
+    enum Mood
+    {
+        Calm,
+        Angry,
+    }
+
+    int Pup_Next() given (mut Pup pup)
+    {
+        pup.ticks++;
+        return pup.ticks;
     }
 }
 
 namespace Tuning
 {
+    enum Hour
+    {
+        Dawn,
+        Dusk,
+    }
+
     data Stats
     {
         string name;
@@ -59,4 +215,119 @@ namespace Tuning
         Wolves.Bite last;
         Wolves.Mood start;
     }
+}
+
+// .NET's int.TryParse, which allows spaces around the number and a `+` before it.
+bool DotNetIntTryParse(string s, out int result)
+{
+    if (int.TryParse(s, out result)) return true;
+    string text = s.Trim();
+    if (text.length > 1 && text[0] == '+' && text[1] != '-') return int.TryParse(text.Substring(1), out result);
+    return text.length != s.length && int.TryParse(text, out result);
+}
+
+// `GetValueOrDefault` of what code works out once.
+Wolves.Bite OnceGetValueOrDefault(Map<Wolves.Mood, Wolves.Bite> a, Wolves.Mood b, Wolves.Bite c)
+{
+    return (a.Has(b) ? a[b] : c);
+}
+
+// `GetValueOrDefault` of what code works out once.
+pups.Mood OnceGetValueOrDefault2(Map<int, pups.Mood> a, int b)
+{
+    return (a.Has(b) ? a[b] : pups.Mood.Angry);
+}
+
+// AddComponent<Scar>() inside a line: added there, and the entity as one that has it
+Entity<Wolves.Scar> UnityAddedWolves_Scar(Entity entity)
+{
+    entity.Add(Wolves.Scar);
+    return Entity<Wolves.Scar>(entity);
+}
+
+// GetComponent<Scar>() kept: the one the entity has now, or none
+Entity<Wolves.Scar> UnityFoundWolves_Scar(World world, Entity entity) { return world.Has<Wolves.Scar>(entity) ? Entity<Wolves.Scar>(entity) : default; }
+
+// .NET's Enum.GetName of a Mood
+string Wolves_Mood_GetName(Wolves.Mood value)
+{
+    if (value == Wolves.Mood.Calm) return "Calm";
+    if (value == Wolves.Mood.Angry) return "Angry";
+    return "";
+}
+
+// .NET's Enum.IsDefined of a name of Mood's
+bool Wolves_Mood_HasName(string name)
+{
+    if (name == "Calm") return true;
+    if (name == "Angry") return true;
+    return false;
+}
+
+// .NET's Enum.GetNames of Mood
+List<string> Wolves_Mood_Names() { return ["Calm", "Angry"]; }
+
+// .NET's Enum.TryParse of a Mood: a number, or names with commas between.
+bool Wolves_Mood_TryParse(string text, bool ignoreCase, out Wolves.Mood value)
+{
+    value = Wolves.Mood(0);
+    string trimmed = text.Trim();
+    if (trimmed.length == 0) return false;
+    mut int number = 0;
+    char first = trimmed[0];
+    if (first >= '0' && first <= '9' || first == '-' || first == '+')
+    {
+        if (!(DotNetIntTryParse(trimmed, out int parsed))) return false;
+        value = Wolves.Mood(parsed);
+        return true;
+    }
+    foreach (var part in trimmed.Split(','))
+    {
+        string name = part.Trim();
+        if (ignoreCase)
+        {
+            string lower = name.ToLower();
+            if (lower == "calm") number |= 0;
+            else if (lower == "angry") number |= 1;
+            else return false;
+        }
+        else if (name == "Calm") number |= 0;
+        else if (name == "Angry") number |= 1;
+        else return false;
+    }
+    value = Wolves.Mood(number);
+    return true;
+}
+
+[Shown]
+event PurrShown_Game
+{
+    Entity self;
+    int line;
+}
+
+[Shown]
+event PurrShown_Game_int
+{
+    Entity self;
+    int line;
+    int a0;
+}
+
+// A method subscribed to `Den.Howled` by the simulation's code: the entity it runs for, which method it is, and what a lambda subscribed takes with it
+struct PurrHeard_Den_Howled
+{
+    Entity who;
+    int which;
+    Wolves.Mood before1;
+    Wolves.Mood before2;
+    Wolves.Bite bite2;
+}
+
+// A method subscribed to `Den.onWake` by the simulation's code or wired to it in the Inspector: the entity it runs for, which method it is, and what a lambda subscribed or the Inspector's argument takes with it
+struct PurrHeard_Den_onWake
+{
+    Entity who;
+    int which;
+    Entity<Wolves.Den> den1;
 }

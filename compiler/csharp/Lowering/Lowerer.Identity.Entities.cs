@@ -85,8 +85,10 @@ namespace PurrNet.Cheetah.CSharp
                 ahead.Add(line + ";");
                 return type.TypeKind == TypeKind.Struct ? TheWorld(call) + ".Get<" + name + ">(" + entity + ")" : "Entity<" + name + ">(" + entity + ")";
             }
+            name = Outside(() => ComponentName(type)); // (the function is in no namespace)
+            with = name + Outside(() => AddedAbove(type));
             bool copied = type.TypeKind == TypeKind.Struct, asks = placed || copied;
-            string function = "UnityAdded" + (placed ? "Placed" : "") + name.Replace('.', '_'), given = copied ? name : "Entity<" + name + ">";
+            string function = "UnityAdded" + (placed ? "Placed" : "") + NameWord(name), given = copied ? name : "Entity<" + name + ">";
             Use(function, "// AddComponent<" + type.Name + ">() inside a line: added there, and the entity as one that has it\n" +
                 given + " " + function + "(" + (asks ? "World world, " : "") + "Entity entity)\n{\n" +
                 (placed ? "    if (world.Has<Transform>(entity)) entity.Add(" + with + ");\n    else entity.Add(" + with + ", Transform);\n" : "    entity.Add(" + with + ");\n") +
@@ -193,7 +195,9 @@ namespace PurrNet.Cheetah.CSharp
             string name = ComponentName(type), given = "Entity<" + ComponentName(said) + ">", world = TheWorld(call);
             if (receiver == null || SelfEntity(receiver, code) || Calm(receiver))
                 return world + ".Has<" + name + ">(" + entity + ") ? " + given + "(" + entity + ") : default";
-            string function = "UnityFound" + name.Replace('.', '_') + (Same(said, type) ? "" : "As" + ComponentName(said).Replace('.', '_'));
+            name = Outside(() => ComponentName(type)); // (the function is in no namespace)
+            string held = Outside(() => ComponentName(said)), function = "UnityFound" + NameWord(name) + (Same(said, type) ? "" : "As" + NameWord(held));
+            given = "Entity<" + held + ">";
             Use(function, "// GetComponent<" + type.Name + ">() kept: the one the entity has now, or none\n" + given + " " + function + "(World world, Entity entity) { return world.Has<" + name + ">(entity) ? " + given + "(entity) : default; }\n",
                 "GetComponent<" + type.Name + ">()");
             return function + "(" + world + ", " + entity + ")";

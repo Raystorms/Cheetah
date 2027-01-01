@@ -1,0 +1,25 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Caves.Miner", "class": "Caves.Miner", "file": "Miner.cs", "line": 18, "transform": false,
+      "fields": [
+        { "name": "ore", "key": "ore", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "count", "key": "count", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Caves.Miner_Mine", "method": "Mine", "kind": "simulate", "line": 24 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "data", "type": "Tiles.Tile", "cs": "Caves.Ore" },
+    { "form": "number", "type": "int" }
+  ],
+  "enums": [],
+  "data": [
+    { "name": "Caves.Ore", "class": "Caves.Ore", "tile": true, "file": "Ore.cs", "line": 9,
+      "fields": [
+        { "name": "hardness", "key": "hardness", "shape": 1 }
+      ] }
+  ],
+  "classes": [
+    { "name": "Rules", "class": "Rules", "file": "Miner.cs", "line": 10, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 13 }], "commands": [] }
+  ] }

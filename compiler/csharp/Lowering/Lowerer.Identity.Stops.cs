@@ -584,6 +584,10 @@ namespace PurrNet.Cheetah.CSharp
             return (of.Length == 0 ? "" : of.Replace(".", "") + "_") + MessageName(type, word);
         }
 
+        // A whole name as a part of a helper's: `Wolves.Mood` is `Wolves_Mood`, and a `_` of its own is `_1`, which no `.`
+        // becomes as no name starts with a digit: `Wolves_Mood` is another type
+        static string NameWord(string whole) => whole.Replace("_", "_1").Replace('.', '_');
+
         // What a helper names, named from outside every namespace: helpers are written after the namespaces (Lowerer.Text)
         T Outside<T>(Func<T> write)
         {

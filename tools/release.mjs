@@ -2,6 +2,7 @@
 // with the archives each frontend's purr.json fetches and any native extension libraries it loads:
 //
 //   node tools/release.mjs <version> <folder of a release's files> [--root <the tree, this one otherwise>]
+//   node tools/release.mjs --st-unity <version> <folder of desktop archives> [--root <tree>]
 //   node tools/release.mjs --lay <frontend> <folder>    what that frontend's own repository holds, written there
 //   node tools/release.mjs --lay-sample <frontend> <folder>    the optional project with the same plugin
 //
@@ -97,14 +98,18 @@ if (args[0] === "--lay" || args[0] === "--lay-sample") {
     if (gitignore) writeFileSync(join(args[2], ".gitignore"), gitignore);
     process.exit(0);
 }
+const stUnity = args[0] === "--st-unity";
+if (stUnity) args.shift();
 const [version, folder] = args;
-if (!version || !folder || args.length !== 2) fail("usage: node tools/release.mjs <version> <folder of a release's files> [--root <tree>] | --targets [--json] [--root <tree>]");
+if (!version || !folder || args.length !== 2) fail("usage: node tools/release.mjs [--st-unity] <version> <folder of a release's files> [--root <tree>] | --targets [--json] [--root <tree>]");
 if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(version)) fail(`'${version}' isn't a version like 0.3.0 or 0.3.0-beta.2`);
 
 const { registry } = loadFrontends(root);
+const frontends = stUnity ? registry.frontends.filter((fe) => fe.id === "unity") : registry.frontends;
+if (stUnity && frontends.length !== 1) fail("the Unity frontend is missing or duplicated in the registry");
 
 // What each archive must hold for a frontend that has a built feature: its `toolchainFiles` (Godot C#'s purr-cs)
-const needed = registry.frontends
+const needed = frontends
     .filter((fe) => (fe.toolchainFiles ?? []).length && Object.values(fe.features ?? {}).some((f) => f.status === "done"))
     .flatMap((fe) => fe.toolchainFiles.map((path) => ({ path, frontend: fe.name })));
 
@@ -115,8 +120,12 @@ const archives = systems.map((host) => {
     const bytes = statSync(file).size;
     if (bytes === 0) fail(`${file} is empty`);
     const content = readFileSync(file);
-    const entries = needed.length ? zipEntries(content) : new Set();
+    const entries = stUnity || needed.length ? zipEntries(content) : new Set();
     if (!entries) fail(`${file} isn't a zip archive purr's packaging writes (cmake/package.cmake)`);
+    if (stUnity) {
+        const executable = host === "windows-x64" ? "bin/purr.exe" : "bin/purr";
+        if (!entries.has(executable)) fail(`${file} has no ${executable}`);
+    }
     for (const { path, frontend } of needed) {
         if (!entries.has(path)) {
             fail(`${file} has no ${path}, which ${frontend} builds with: package it again with cmake/package.cmake, which builds it`);
@@ -130,7 +139,7 @@ const archives = systems.map((host) => {
 const pendingWrites = new Map();
 const pendingCopies = [];
 
-for (const fe of registry.frontends) {
+for (const fe of frontends) {
     for (const vf of fe.versionFiles || []) {
         const fullPath = join(root, vf.path);
         if (!existsSync(fullPath)) fail(`${fullPath} does not exist (registered by frontend '${fe.id}')`);
@@ -145,7 +154,10 @@ for (const fe of registry.frontends) {
         if (!existsSync(pjPath)) fail(`${pjPath} does not exist (registered by frontend '${fe.id}')`);
         const release = JSON.parse(readFileSync(pjPath, "utf8"));
         if (!release.source) fail(`${pjPath} has no "source", the address a package downloads its archive from`);
-        pendingWrites.set(pjPath, JSON.stringify({ source: release.source, archives }, null, 2) + "\n");
+        const source = stUnity
+            ? "https://github.com/Raystorms/Cheetah/releases/download/st-v{version}/{name}"
+            : release.source;
+        pendingWrites.set(pjPath, JSON.stringify({ source, archives }, null, 2) + "\n");
     }
 
     if (fe.nativeLibraries?.gdextension) {
@@ -180,7 +192,7 @@ for (const fe of registry.frontends) {
     }
 }
 
-writeFileSync(join(root, "VERSION"), version + "\n");
+if (!stUnity) writeFileSync(join(root, "VERSION"), version + "\n");
 for (const [fullPath, text] of pendingWrites.entries()) {
     writeFileSync(fullPath, text);
 }

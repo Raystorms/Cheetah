@@ -545,6 +545,14 @@ namespace PurrNet.Cheetah.CSharp
             return of.Length == 0 || of == space ? PurrName(symbol) : of + "." + PurrName(symbol);
         }
 
+        // An enum where its member is read. C# tells `Mode` the enum from a field of that name (`Mode Mode`), and Purr
+        // finds the field, so the enum has its whole name there
+        string EnumReference(INamedTypeSymbol type, SyntaxNode at)
+        {
+            string name = Reference(type), of = SpaceOf(type);
+            return of.Length > 0 && name == PurrName(type) && model.LookupSymbols(at.SpanStart, name: type.Name).Any(s => !(s is INamespaceOrTypeSymbol)) ? of + "." + name : name;
+        }
+
         // Starts a declaration in its namespace, and says when its name is taken there already.
         void Declare(ISymbol symbol, SyntaxNode at, SyntaxToken name)
         {

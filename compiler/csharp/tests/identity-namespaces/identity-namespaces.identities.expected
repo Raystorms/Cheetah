@@ -1,0 +1,33 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Wolves.Wolf", "class": "Wolves.Wolf", "file": "Wolf.cs", "line": 15, "transform": false,
+      "fields": [
+        { "name": "stats", "key": "stats", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "Mood", "key": "Mood", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "hunger", "key": "hunger", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Wolves.Wolf_Feel", "method": "Feel", "kind": "simulate", "line": 22 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "data", "type": "Tuning.Stats" },
+    { "form": "enum", "type": "Wolves.Mood", "enum": "Wolves.Mood" },
+    { "form": "number", "type": "float" },
+    { "form": "struct", "type": "Wolves.Bite", "fields": [{ "name": "damage", "key": "damage", "shape": 2 }, { "name": "at", "key": "at", "shape": 1 }] },
+    { "form": "list", "type": "List<Wolves.Bite>", "element": 3 }
+  ],
+  "enums": [
+    { "name": "Wolves.Mood", "members": ["Calm", "Angry"], "values": [0, 1] }
+  ],
+  "data": [
+    { "name": "Tuning.Stats", "class": "Tuning.Stats", "file": "Stats.cs", "line": 22,
+      "fields": [
+        { "name": "bites", "key": "bites", "shape": 4 },
+        { "name": "last", "key": "last", "shape": 3 },
+        { "name": "start", "key": "start", "shape": 1 }
+      ] }
+  ],
+  "classes": [
+    { "name": "Pack", "class": "Pack", "file": "Stats.cs", "line": 14, "methods": [{ "purr": "Pack_Setup", "method": "Setup", "kind": "on", "line": 17 }], "commands": [] }
+  ] }

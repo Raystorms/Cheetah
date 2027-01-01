@@ -68,7 +68,7 @@
     { "form": "prefab", "type": "Prefab<Game.Unit>", "of": "Game.Unit" },
     { "form": "list", "type": "List<Prefab<Game.Unit>>", "element": 0 },
     { "form": "string", "type": "string" },
-    { "form": "map", "type": "Map<string, Prefab<Unit>>", "key": 2, "element": 0 },
+    { "form": "map", "type": "Map<string, Prefab<Game.Unit>>", "key": 2, "element": 0 },
     { "form": "number", "type": "int" }
   ],
   "enums": [],

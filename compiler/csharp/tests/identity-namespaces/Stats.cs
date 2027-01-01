@@ -14,11 +14,17 @@ public struct Main : IScene { }
 public static class Pack
 {
     [On<Events.EarlySpawned>, With<Main>]
-    static void Setup(Events.EarlySpawned spawned) => Spawn(new Wolf());
+    static void Setup(Events.EarlySpawned spawned)
+    {
+        Spawn(new Wolf());
+        Spawn(new Den());
+    }
 }
 
 namespace Tuning
 {
+    public enum Hour { Dawn, Dusk }
+
     public class Stats : ScriptableObject
     {
         public Bite[] bites;

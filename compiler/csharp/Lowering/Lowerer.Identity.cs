@@ -1895,12 +1895,13 @@ namespace PurrNet.Cheetah.CSharp
             return SilentTypeName(type);
         }
 
-        // A type's Purr name, where the Purr written named it already: nothing new is said of it.
+        // A type's Purr name, where the Purr written named it already: nothing new is said of it. It is the scenes' name
+        // for it, from no namespace, whichever was written last.
         // (`prefab`: the member that holds prefabs, where the type is a map of them: `Map<int, Prefab<Enemy>>`.)
         string SilentTypeName(ITypeSymbol type, ISymbol prefab = null)
         {
             int said = diagnostics.Count;
-            string name = prefab != null ? PrefabType(type, prefab, null) : TypeName(type, null);
+            string name = Outside(() => prefab != null ? PrefabType(type, prefab, null) : TypeName(type, null));
             if (diagnostics.Count > said)
                 diagnostics.RemoveRange(said, diagnostics.Count - said);
             return name;

@@ -180,7 +180,7 @@ namespace PurrNet.Cheetah.CSharp
         string TileRow(INamedTypeSymbol type)
         {
             Reach(type);
-            string data = Reference(type);
+            string data = Outside(() => Reference(type));
             return Use("TileRow_" + Qualified(type).Replace('.', '_'),
                 $"// What the {type.Name} a tile is says of itself\n" +
                 $"{data} TileRow_{Qualified(type).Replace('.', '_')}(Tiles.Tile tile)\n" +

@@ -74,7 +74,10 @@ namespace PurrNet.Cheetah.CSharp
 
         static long EnumNumber(IFieldSymbol member) => Convert.ToInt64(member.ConstantValue, CultureInfo.InvariantCulture);
 
-        string EnumPrefix(INamedTypeSymbol type, SyntaxNode at) => TypeName(type, at).Replace(".", "_");
+        // The enum as its functions name it, which are written outside every namespace
+        string EnumOutside(INamedTypeSymbol type, SyntaxNode at) => Outside(() => TypeName(type, at));
+
+        string EnumPrefix(INamedTypeSymbol type, SyntaxNode at) => EnumOutside(type, at).Replace(".", "_");
 
         string EnumHas(INamedTypeSymbol type, SyntaxNode at)
         {
@@ -105,7 +108,7 @@ namespace PurrNet.Cheetah.CSharp
         // The first name of the number, and nothing where it has none (C#'s null, which is "" of a text here)
         string EnumName(INamedTypeSymbol type, SyntaxNode at)
         {
-            string name = EnumPrefix(type, at) + "_GetName", of = TypeName(type, at);
+            string name = EnumPrefix(type, at) + "_GetName", of = EnumOutside(type, at);
             return Use(name, "// .NET's Enum.GetName of a " + type.Name + "\nstring " + name + "(" + of + " value)\n{\n" +
                 string.Concat(EnumMembers(type).GroupBy(EnumNumber).Select(g => "    if (value == " + of + "." + g.First().Name + ") return \"" + g.First().Name + "\";\n")) + "    return \"\";\n}\n");
         }
@@ -114,7 +117,7 @@ namespace PurrNet.Cheetah.CSharp
         // for every enum, [Flags] or not.
         string EnumParse(INamedTypeSymbol type, SyntaxNode at)
         {
-            string name = EnumPrefix(type, at) + "_TryParse", of = TypeName(type, at);
+            string name = EnumPrefix(type, at) + "_TryParse", of = EnumOutside(type, at);
             string range = type.EnumUnderlyingType?.SpecialType == SpecialType.System_Byte ? " && number >= 0 && number <= 255"
                 : type.EnumUnderlyingType?.SpecialType == SpecialType.System_UInt16 ? " && number >= 0 && number <= 65535" : "";
             string names(string piece, string indent, Func<IFieldSymbol, string> written) => string.Concat(EnumMembers(type).Select((f, i) =>
